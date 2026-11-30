@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { decryptToken, safeEqual } from '@/lib/tokenCrypto';
 import { createSlackPresenceApi, syncWorkspacePresence, withCronLease, type SyncResult } from '@/lib/presenceSync';
+import { sendDueReminders } from '@/lib/slackOfficeHours';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
@@ -45,18 +46,26 @@ async function run(request: NextRequest) {
         results.push({ workspaceId: ws.id, error: message });
       }
     }
-    return results;
+    // Office hour reminders read the presence just written, so they go last.
+    let reminders: Awaited<ReturnType<typeof sendDueReminders>> | { error: string } = [];
+    try {
+      reminders = await sendDueReminders();
+    } catch (err) {
+      reminders = { error: err instanceof Error ? err.message : String(err) };
+      console.error('Office hour reminders failed:', reminders.error);
+    }
+    return { results, reminders };
   });
 
   if (!outcome.acquired) {
     return NextResponse.json({ skipped: 'another run is in progress' });
   }
 
-  const failed = outcome.value.filter((r) => 'error' in r);
-  const body = { durationMs: Date.now() - startedAt, workspaces: outcome.value };
+  const failed = outcome.value.results.filter((r) => 'error' in r);
+  const body = { durationMs: Date.now() - startedAt, workspaces: outcome.value.results, reminders: outcome.value.reminders };
   console.log(JSON.stringify({ event: 'presence_sync', ...body }));
   // A non-2xx makes Cloud Scheduler record the run as failed.
-  return NextResponse.json(body, { status: failed.length > 0 && failed.length === outcome.value.length ? 502 : 200 });
+  return NextResponse.json(body, { status: failed.length > 0 && failed.length === outcome.value.results.length ? 502 : 200 });
 }
 
 export const GET = run;

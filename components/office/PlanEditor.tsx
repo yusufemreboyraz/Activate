@@ -33,9 +33,11 @@ export function PlanEditor({
   userId,
   dayNames,
   cancelHref,
+  remind,
   locale,
 }: {
   initial: WeeklyBlock[];
+  remind: boolean;
   workspaceId: string;
   userId: string;
   dayNames: string[]; // Monday..Sunday
@@ -120,6 +122,11 @@ export function PlanEditor({
           );
         })}
       </ol>
+
+      <label className="planform-remind">
+        <input type="checkbox" name="remind" defaultChecked={remind} />
+        <span>{t.remind}</span>
+      </label>
 
       {state?.error && (
         <p className="formerr" role="alert">

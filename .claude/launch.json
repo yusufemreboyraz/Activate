@@ -4,20 +4,9 @@
     {
       "name": "activate-dev",
       "runtimeExecutable": "pnpm",
-      "runtimeArgs": [
-        "dev"
-      ],
-      "port": 3000
-    },
-    {
-      "name": "activate-dev-3001",
-      "runtimeExecutable": "pnpm",
-      "runtimeArgs": [
-        "dev",
-        "-p",
-        "3001"
-      ],
-      "port": 3001
+      "runtimeArgs": ["dev", "-p", "3200"],
+      "port": 3200,
+      "autoPort": false
     }
   ]
 }

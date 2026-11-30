@@ -574,3 +574,6 @@ a.hc:hover { transform: scale(1.6) rotate(8deg); z-index: 2; box-shadow: 0 0 0 2
   .planday-name { padding-top: 0; }
   .planform-total { margin-left: 0; flex-basis: 100%; }
 }
+
+.planform-remind, .excuse-notify { display: flex; align-items: flex-start; gap: 10px; font-weight: 700; font-size: 14px; max-width: 62ch; cursor: pointer; }
+.planform-remind input, .excuse-notify input { width: 18px; height: 18px; margin-top: 1px; accent-color: var(--ink); flex: none; }
