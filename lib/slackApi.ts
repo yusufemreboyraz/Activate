@@ -16,6 +16,8 @@ export interface PostResult {
 
 export interface SlackOfficeApi {
   openView(triggerId: string, view: SlackView): Promise<PostResult>;
+  // Replaces an open modal; `hash` makes Slack refuse it if the modal changed meanwhile.
+  updateView(viewId: string, hash: string | undefined, view: SlackView): Promise<PostResult>;
   postMessage(channel: string, text: string, blocks?: SlackBlock[]): Promise<PostResult>;
   updateMessage(channel: string, ts: string, text: string, blocks?: SlackBlock[]): Promise<PostResult>;
 }
@@ -29,6 +31,14 @@ export function createSlackOfficeApi(botToken: string): SlackOfficeApi {
     async openView(triggerId, view) {
       try {
         await client.views.open({ trigger_id: triggerId, view: view as never });
+        return { ok: true };
+      } catch (err) {
+        return { ok: false, error: slackError(err) };
+      }
+    },
+    async updateView(viewId, hash, view) {
+      try {
+        await client.views.update({ view_id: viewId, ...(hash ? { hash } : {}), view: view as never });
         return { ok: true };
       } catch (err) {
         return { ok: false, error: slackError(err) };

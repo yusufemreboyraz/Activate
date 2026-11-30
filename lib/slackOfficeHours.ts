@@ -4,10 +4,10 @@
 // Server-only.
 import { after } from 'next/server';
 import { getExcuseChoices } from '@/lib/dashboard';
-import { addDays, dateStringInZone, dayBounds } from '@/lib/time';
+import { addDays, dateStringInZone, dayBounds, isDateString } from '@/lib/time';
 import { formatter, messages } from '@/lib/i18n';
 import { prisma } from '@/lib/prisma';
-import { MAX_REASON, formatRange, planForDate, type BlockDay, type PlanBlock, type TimeRange } from '@/lib/officeHours';
+import { MAX_REASON, clampRange, excuseWindow, formatRange, inDateRange, planForDate, type BlockDay, type PlanBlock, type TimeRange } from '@/lib/officeHours';
 import { createExcuses, loadPlans, type ExcuseError, type ExcuseTarget } from '@/lib/officeHoursData';
 import { slackApiFor, type SlackBlock, type SlackView } from '@/lib/slackApi';
 
@@ -44,103 +44,204 @@ function appUrl(path: string): string | null {
 }
 
 // ---- The excuse modal ----------------------------------------------------
+//
+// The same steps as the web dialog (components/office/ExcuseDialog.tsx):
+// when (today, tomorrow, the next 7 days or a date range), the office hours in
+// that range, all ticked, then why (a quick reason or your own words). Picking
+// another range sends a block action and the modal is redrawn (views.update);
+// the range lives in private_metadata, and `rev` changes the hour blocks' ids so
+// Slack draws the new ticks instead of keeping the old ones.
+
+export const EXCUSE_WHEN = 'excuse_when';
+export const EXCUSE_FROM = 'excuse_from';
+export const EXCUSE_TO = 'excuse_to';
+export const EXCUSE_RANGE_ACTIONS = [EXCUSE_WHEN, EXCUSE_FROM, EXCUSE_TO];
+
+export type ExcusePreset = 'today' | 'tomorrow' | 'week' | 'custom';
+const PRESETS: ExcusePreset[] = ['today', 'tomorrow', 'week', 'custom'];
 
 export interface ExcuseModalMeta {
   teamId: string;
   userId: string;
+  preset?: ExcusePreset;
+  from?: string;
+  to?: string;
+  rev?: number;
 }
 
-// One checkbox group per day (Slack allows 10 options per group), the reason,
-// and whether to announce it in the team's channel.
+// The dates a preset stands for.
+export function presetRange(preset: ExcusePreset, today: string, custom?: { from: string; to: string }): { from: string; to: string } {
+  const window = excuseWindow(today);
+  const last = window[window.length - 1] ?? today;
+  if (preset === 'today') return { from: today, to: today };
+  if (preset === 'tomorrow') return { from: addDays(today, 1), to: addDays(today, 1) };
+  if (preset === 'week') return { from: today, to: last };
+  return clampRange(custom?.from ?? today, custom?.to ?? custom?.from ?? today, window);
+}
+
+const presetFor = (date: string, today: string): ExcusePreset => (date === today ? 'today' : date === addDays(today, 1) ? 'tomorrow' : 'custom');
+
+const plain = (text: string) => ({ type: 'plain_text', text });
+const option = (text: string, value: string) => ({ text: plain(text.slice(0, 75)), value });
+
 export function excuseModal(input: {
   choices: BlockDay[];
   today: string;
   meta: ExcuseModalMeta;
-  preselect?: string | null;
+  preselect?: string | null; // one hour, from the reminder button
   reason?: string;
+  quick?: string | null;
+  notify?: boolean;
   hasChannel: boolean;
 }): SlackView {
+  const ex = t.office.excuseForm;
+  const today = input.today;
+
+  // Where the range starts: what the metadata says, else the hour asked for,
+  // else the first day that has something to excuse.
+  const hit = input.preselect ? input.choices.find((c) => targetKey(c) === input.preselect) ?? null : null;
+  let preset = input.meta.preset;
+  let range: { from: string; to: string };
+  if (preset) {
+    range = presetRange(preset, today, input.meta.from ? { from: input.meta.from, to: input.meta.to ?? input.meta.from } : undefined);
+  } else {
+    const day = hit?.date ?? (input.choices.find((c) => c.date >= today) ?? input.choices[0])?.date ?? today;
+    preset = presetFor(day, today);
+    range = presetRange(preset, today, { from: day, to: day });
+  }
+  const rev = input.meta.rev ?? 0;
+  const meta: ExcuseModalMeta = { teamId: input.meta.teamId, userId: input.meta.userId, preset, from: range.from, to: range.to, rev };
+
   const base = {
     type: 'modal',
     callback_id: EXCUSE_CALLBACK,
-    private_metadata: JSON.stringify(input.meta),
-    title: { type: 'plain_text', text: 'Mazeret yaz' },
-    close: { type: 'plain_text', text: 'Vazgeç' },
+    private_metadata: JSON.stringify(meta),
+    title: plain(ex.title),
+    close: plain(t.office.editor.copyCancel),
   };
   if (input.choices.length === 0) {
-    return {
-      ...base,
-      blocks: [{ type: 'section', text: { type: 'mrkdwn', text: t.office.excuseForm.none } }],
-    };
+    return { ...base, blocks: [{ type: 'section', text: { type: 'mrkdwn', text: ex.none } }] };
   }
 
+  const labels: Record<ExcusePreset, string> = { today: ex.today, tomorrow: ex.tomorrow, week: ex.week, custom: ex.pickDates };
+  const presetOptions = PRESETS.map((p) => option(labels[p], p));
+  const blocks: SlackBlock[] = [
+    { type: 'section', text: { type: 'mrkdwn', text: `*${ex.when}*` } },
+    {
+      type: 'actions',
+      block_id: 'when',
+      elements: [{ type: 'radio_buttons', action_id: EXCUSE_WHEN, options: presetOptions, initial_option: presetOptions[PRESETS.indexOf(preset)] }],
+    },
+  ];
+  if (preset === 'custom') {
+    blocks.push(
+      {
+        type: 'actions',
+        block_id: `dates_${rev}`,
+        elements: [
+          { type: 'datepicker', action_id: EXCUSE_FROM, initial_date: range.from, placeholder: plain(ex.from) },
+          { type: 'datepicker', action_id: EXCUSE_TO, initial_date: range.to, placeholder: plain(ex.to) },
+        ],
+      },
+      { type: 'context', elements: [{ type: 'mrkdwn', text: `${ex.from} → ${ex.to} · ${ex.window}` }] }
+    );
+  }
+
+  // The hours in range, one checkbox group per day (Slack allows 10 options a group).
+  const visible = inDateRange(input.choices, range.from, range.to);
+  // Opened from one hour: only that one is ticked. Otherwise every hour in range.
+  const picked = new Set(hit && input.meta.rev == null ? [targetKey(hit)] : visible.map(targetKey));
   const days: { date: string; items: BlockDay[] }[] = [];
-  for (const c of input.choices) {
+  for (const c of visible) {
     const last = days[days.length - 1];
     if (last && last.date === c.date) last.items.push(c);
     else days.push({ date: c.date, items: [c] });
   }
-
-  const blocks: SlackBlock[] = [
-    { type: 'section', text: { type: 'mrkdwn', text: 'Yapamayacağın (ya da yapamadığın) ofis saatlerini seç. Ekipteki herkes görür.' } },
-  ];
+  if (days.length === 0) {
+    blocks.push({ type: 'section', text: { type: 'mrkdwn', text: ex.noneInRange } });
+  }
   for (const d of days.slice(0, 20)) {
     const options = d.items.slice(0, 10).map((c) => {
-      const status = c.status === 'upcoming' || c.status === 'excused' ? '' : ` · ${t.office.status[c.status]}`;
-      const current = c.excuse ? ` · şu anki mazeret: ${c.excuse.reason}` : '';
-      return { text: { type: 'plain_text', text: `${formatRange(c)}${status}${current}`.slice(0, 75) }, value: targetKey(c) };
+      // What the hour is doing, not "mazeretli": the current excuse is said beside it.
+      const status = c.base === 'upcoming' ? '' : ` · ${t.office.status[c.base]}`;
+      const current = c.excuse ? ` · ${ex.had(c.excuse.reason)}` : '';
+      return option(`${formatRange(c)}${status}${current}`, targetKey(c));
     });
-    const initial = options.filter((o) => o.value === input.preselect);
+    const initial = options.filter((o) => picked.has(o.value));
     blocks.push({
       type: 'input',
-      block_id: `day_${d.date}`,
+      block_id: `day_${d.date}_${rev}`,
       optional: true,
-      label: { type: 'plain_text', text: dayLabel(d.date, input.today) },
+      label: plain(dayLabel(d.date, today)),
       element: { type: 'checkboxes', action_id: 'pick', options, ...(initial.length ? { initial_options: initial } : {}) },
     });
   }
-  blocks.push({
-    type: 'input',
-    block_id: 'reason',
-    label: { type: 'plain_text', text: 'Mazeret' },
-    element: {
-      type: 'plain_text_input',
-      action_id: 'reason',
-      multiline: true,
-      max_length: MAX_REASON,
-      placeholder: { type: 'plain_text', text: t.office.excuseForm.placeholder },
-      ...(input.reason ? { initial_value: input.reason.slice(0, MAX_REASON) } : {}),
+
+  const quickOptions = ex.quick.map((q) => option(q, q));
+  const quickInitial = quickOptions.find((o) => o.value === input.quick);
+  blocks.push(
+    {
+      type: 'input',
+      block_id: 'quick',
+      optional: true,
+      label: plain(ex.why),
+      element: { type: 'radio_buttons', action_id: 'quick', options: quickOptions, ...(quickInitial ? { initial_option: quickInitial } : {}) },
     },
-  });
+    {
+      type: 'input',
+      block_id: 'reason',
+      optional: true,
+      label: plain('Ya da kendin yaz'),
+      element: {
+        type: 'plain_text_input',
+        action_id: 'reason',
+        multiline: true,
+        max_length: MAX_REASON,
+        placeholder: plain(ex.placeholder),
+        ...(input.reason ? { initial_value: input.reason.slice(0, MAX_REASON) } : {}),
+      },
+    }
+  );
   if (input.hasChannel) {
-    const option = { text: { type: 'plain_text', text: 'Ekip kanalına da yaz' }, value: 'yes' };
+    const yes = option('Ekip kanalına da yaz', 'yes');
     blocks.push({
       type: 'input',
       block_id: 'notify',
       optional: true,
-      label: { type: 'plain_text', text: 'Kanal' },
-      element: { type: 'checkboxes', action_id: 'notify', options: [option], initial_options: [option] },
+      label: plain('Kanal'),
+      element: { type: 'checkboxes', action_id: 'notify', options: [yes], ...(input.notify === false ? {} : { initial_options: [yes] }) },
     });
   }
-  return { ...base, submit: { type: 'plain_text', text: 'Mazereti ekle' }, blocks };
+  return { ...base, submit: plain(ex.send), blocks };
 }
 
-type ViewState = Record<string, Record<string, { selected_options?: { value: string }[]; value?: string | null }>>;
+type ViewState = Record<string, Record<string, { selected_options?: { value: string }[]; selected_option?: { value: string } | null; value?: string | null; selected_date?: string | null }>>;
+
+function readMeta(raw: string | undefined): ExcuseModalMeta | null {
+  try {
+    const m = JSON.parse(raw ?? '');
+    if (typeof m?.teamId !== 'string' || typeof m?.userId !== 'string') return null;
+    const meta: ExcuseModalMeta = { teamId: m.teamId, userId: m.userId };
+    if (PRESETS.includes(m.preset)) meta.preset = m.preset;
+    if (isDateString(m.from)) meta.from = m.from;
+    if (isDateString(m.to)) meta.to = m.to;
+    if (Number.isInteger(m.rev)) meta.rev = m.rev;
+    return meta;
+  } catch {
+    return null;
+  }
+}
 
 export function readExcuseView(view: { private_metadata?: string; state?: { values?: ViewState } }): {
   meta: ExcuseModalMeta | null;
   targets: ExcuseTarget[];
   reason: string;
+  text: string;
+  quick: string | null;
   notify: boolean;
   firstDayBlock: string | null;
 } {
-  let meta: ExcuseModalMeta | null = null;
-  try {
-    const m = JSON.parse(view.private_metadata ?? '');
-    if (typeof m?.teamId === 'string' && typeof m?.userId === 'string') meta = { teamId: m.teamId, userId: m.userId };
-  } catch {
-    /* no metadata */
-  }
+  const meta = readMeta(view.private_metadata);
   const values = view.state?.values ?? {};
   const targets: ExcuseTarget[] = [];
   let firstDayBlock: string | null = null;
@@ -152,13 +253,79 @@ export function readExcuseView(view: { private_metadata?: string; state?: { valu
       targets.push({ date: date!, startMin: Number(start), endMin: Number(end) });
     }
   }
+  const text = values.reason?.reason?.value ?? '';
+  const quick = values.quick?.quick?.selected_option?.value ?? null;
   return {
     meta,
     targets,
-    reason: values.reason?.reason?.value ?? '',
+    // Your own words win over a quick reason.
+    reason: text.trim() || quick || '',
+    text,
+    quick,
     notify: (values.notify?.notify?.selected_options?.length ?? 0) > 0,
     firstDayBlock,
   };
+}
+
+// A change of range inside the open modal: redraw it for the new dates,
+// keeping what was already written.
+export async function refreshExcuseView(
+  payload: {
+    user?: { id?: string; team_id?: string };
+    team?: { id?: string };
+    actions?: { action_id?: string; selected_option?: { value?: string } | null; selected_date?: string | null }[];
+    view?: { id?: string; hash?: string; private_metadata?: string; state?: { values?: ViewState } };
+  },
+  now = new Date()
+): Promise<string | null> {
+  const read = readExcuseView(payload.view ?? {});
+  const userId = payload.user?.id;
+  const teamId = payload.team?.id ?? payload.user?.team_id;
+  const viewId = payload.view?.id;
+  if (!read.meta || read.meta.userId !== userId || read.meta.teamId !== teamId || !viewId) return 'not_yours';
+  const action = payload.actions?.find((a) => EXCUSE_RANGE_ACTIONS.includes(a.action_id ?? ''));
+  if (!action) return null;
+
+  const today = dateStringInZone(now);
+  let preset: ExcusePreset = read.meta.preset ?? 'today';
+  let from = read.meta.from ?? today;
+  let to = read.meta.to ?? from;
+  if (action.action_id === EXCUSE_WHEN) {
+    const p = action.selected_option?.value as ExcusePreset | undefined;
+    if (!p || !PRESETS.includes(p)) return null;
+    preset = p;
+    // "Tarih seç" starts from the range already shown.
+  } else {
+    const date = action.selected_date ?? '';
+    if (!isDateString(date)) return null;
+    preset = 'custom';
+    if (action.action_id === EXCUSE_FROM) {
+      from = date;
+      if (to < date) to = date;
+    } else {
+      to = date;
+      if (from > date) from = date;
+    }
+  }
+  const range = presetRange(preset, today, { from, to });
+
+  const [api, ws, choices] = await Promise.all([
+    slackApiFor(read.meta.teamId),
+    prisma.workspace.findUnique({ where: { id: read.meta.teamId }, select: { excuseChannelId: true } }),
+    getExcuseChoices(read.meta.teamId, read.meta.userId, now),
+  ]);
+  if (!api) return 'not_connected';
+  const view = excuseModal({
+    choices,
+    today,
+    meta: { ...read.meta, preset, from: range.from, to: range.to, rev: (read.meta.rev ?? 0) + 1 },
+    reason: read.text,
+    quick: read.quick,
+    notify: read.notify,
+    hasChannel: Boolean(ws?.excuseChannelId),
+  });
+  const res = await api.updateView(viewId, payload.view?.hash, view);
+  return res.ok ? null : res.error ?? 'unknown';
 }
 
 // Opens the modal for a Slack user. Returns Slack's error code on failure.
