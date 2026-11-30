@@ -13,6 +13,7 @@ import { reconnectState } from '@/lib/reconnect';
 import { summarize, type BlockStatus } from '@/lib/officeHours';
 import { getWorkspaceDay, type PersonToday } from '@/lib/dashboard';
 import { toneOf } from '@/lib/format';
+import { stripWindow } from '@/lib/stripWindow';
 import type { Formatter, Messages } from '@/lib/i18n';
 import { getI18n } from '@/lib/locale';
 import { getViewer, pickWorkspace } from '@/lib/viewer';
@@ -74,6 +75,12 @@ export default async function TodayPage({ searchParams }: Props) {
   const total = f.duration(today.totalMs);
   const liveCap = tt.liveCap(today.people.length, today.activeCount);
   const live = today.isToday;
+  // One window for every card's strip, so they line up and can be compared.
+  const stripSpan = stripWindow(
+    today.people.flatMap((p) => [...p.sessions, ...p.office.blocks]),
+    live ? today.nowMin : null
+  );
+  const stripHasPlan = today.people.some((p) => p.office.blocks.length > 0);
   const base = `/?w=${wsId}`;
   const hrefFor = (d: string) => (d === todayDate ? base : `${base}&d=${d}`);
   const withPeople = today.people.filter((p) => p.todayMs > 0).length;
@@ -130,11 +137,17 @@ export default async function TodayPage({ searchParams }: Props) {
       <section className="block" aria-labelledby="team-title">
         <div className="block-head">
           <h2 id="team-title">{tt.title}</h2>
-          <p>
-            {tt.order(live)} ·{' '}
-            {tt.strip(live)}
-          </p>
+          <p>{tt.order(live)}</p>
         </div>
+        {today.people.length > 0 && (
+          <ul className="striplegend" aria-label={t.stripLegend.label}>
+            {stripHasPlan && (
+              <li><span className="striplegend-plan" aria-hidden="true" />{t.stripLegend.plan}</li>
+            )}
+            <li><span className="striplegend-act" aria-hidden="true" />{t.stripLegend.active}</li>
+            {live && <li><span className="striplegend-now" aria-hidden="true" />{t.stripLegend.now}</li>}
+          </ul>
+        )}
 
         {today.people.length === 0 ? (
           <div className="empty">
@@ -162,7 +175,7 @@ export default async function TodayPage({ searchParams }: Props) {
                       <Fresh value={time}>{time}</Fresh>
                     </span>
                     <span className="person-since">{since(p, now, live, t, f)}</span>
-                    <DayStrip sessions={p.sessions} nowMin={today.nowMin} plan={p.office.blocks} locale={locale} />
+                    <DayStrip sessions={p.sessions} nowMin={today.nowMin} plan={p.office.blocks} window={stripSpan} locale={locale} />
                     <OfficeChips office={p.office} locale={locale} showOffPlan={false} />
                     <span className="person-go" aria-hidden="true">→</span>
                   </Link>

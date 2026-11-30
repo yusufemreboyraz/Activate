@@ -70,7 +70,7 @@ afterAll(async () => {
 
 describe('excuseModal', () => {
   const choice = (date: string, startMin: number, endMin: number) =>
-    ({ date, startMin, endMin, status: 'upcoming', coveredMs: 0, ratio: 0, over: false, excuse: null }) as const;
+    ({ date, startMin, endMin, status: 'upcoming', base: 'upcoming', coveredMs: 0, ratio: 0, over: false, excuse: null }) as const;
 
   it('groups blocks by day, preselects one, and offers the channel', () => {
     const view = excuseModal({

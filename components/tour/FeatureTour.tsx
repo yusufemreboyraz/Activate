@@ -12,7 +12,7 @@ const STEPS: { key: string; path: '/' | '/office-hours'; target: string | null }
   { key: 'tab', path: '/', target: '.tabs a[href^="/office-hours"]' },
   { key: 'week', path: '/office-hours', target: '.ohme' },
   { key: 'edit', path: '/office-hours', target: '.ohme a[href^="/office-hours/edit"]' },
-  { key: 'excuse', path: '/office-hours', target: '.excuse > summary' },
+  { key: 'excuse', path: '/office-hours', target: '.ohme-actions [data-excuse]' },
   { key: 'team', path: '/office-hours', target: '.ohgrid' },
   { key: 'slack', path: '/office-hours', target: null },
 ];

@@ -75,7 +75,7 @@ export async function createExcuseAction(_prev: ExcuseState, form: FormData): Pr
   });
   if (!result.ok) return { error: result.error };
   if (form.get('notify') === 'on') later(() => announceExcuse(result.groupId));
-  redirect(back(w, u, 'sent=1'));
+  redirect(back(w, u, `sent=${Date.now()}`));
 }
 
 // The person, whoever wrote it, or an admin may delete an excuse.

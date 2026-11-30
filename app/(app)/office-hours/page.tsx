@@ -2,13 +2,12 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import type { Metadata } from 'next';
 import { Avatar } from '@/components/brand/Avatar';
-import { ExcuseForm, type ExcuseChoice } from '@/components/office/ExcuseForm';
-import { ExcuseDelete } from '@/components/office/ExcuseDelete';
+import { ExcuseDialog, type ExcuseChoice } from '@/components/office/ExcuseDialog';
 import { ReconnectNotice } from '@/components/office/ReconnectNotice';
 import { reconnectState } from '@/lib/reconnect';
-import { OfficeChips, StatusWord } from '@/components/office/OfficeChips';
+import { blockKey, OfficeChips, STATUS_MARK } from '@/components/office/OfficeChips';
 import { getExcuseChoices, getWorkspaceWeek, type PersonWeek } from '@/lib/dashboard';
-import { formatRange, type BlockDay, type OfficeSummary } from '@/lib/officeHours';
+import { formatRange, type BlockDay, type BlockStatus, type DayOfficeHours, type OfficeSummary } from '@/lib/officeHours';
 import { canEditPerson, viewerUserId } from '@/lib/officeHoursData';
 import { toneOf } from '@/lib/format';
 import type { Formatter, Locale, Messages } from '@/lib/i18n';
@@ -19,7 +18,7 @@ import { getViewer, pickWorkspace } from '@/lib/viewer';
 
 export const dynamic = 'force-dynamic';
 
-type Props = { searchParams: Promise<{ w?: string; wk?: string; u?: string; excuse?: string; saved?: string; sent?: string }> };
+type Props = { searchParams: Promise<{ w?: string; wk?: string; u?: string; excuse?: string; saved?: string; sent?: string; gone?: string }> };
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getI18n();
@@ -75,13 +74,15 @@ export default async function OfficeHoursPage({ searchParams }: Props) {
   const here = `${base}${keep}${isThisWeek ? '' : `&wk=${weekStart}`}`;
 
   const excuseChoices: ExcuseChoice[] = choices.map((c) => ({
-    key: `${c.date}|${c.startMin}|${c.endMin}`,
+    key: blockKey(c),
+    date: c.date,
     dayLabel: dayName(c.date, today, t, f),
     range: formatRange(c),
-    status: c.status === 'upcoming' || c.status === 'excused' ? '' : to.status[c.status],
-    current: c.excuse?.reason ?? null,
+    status: c.base === 'upcoming' ? '' : to.status[c.base],
+    current: c.excuse ? { id: c.excuse.id, reason: c.excuse.reason } : null,
   }));
-  const preselect = params.excuse && excuseChoices.some((c) => c.key === params.excuse) ? params.excuse : null;
+  const excusable = new Set(excuseChoices.map((c) => c.key));
+  const preselect = params.excuse && excusable.has(params.excuse) ? params.excuse : null;
   const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
 
   return (
@@ -100,6 +101,7 @@ export default async function OfficeHoursPage({ searchParams }: Props) {
 
       {params.saved && <p className="flash" role="status">{to.editor.saved}</p>}
       {params.sent && <p className="flash" role="status">{to.excuseForm.sent}</p>}
+      {params.gone && <p className="flash" role="status">{to.deleted}</p>}
 
       {focusRow && (
         <section className="block ohme" aria-labelledby="ohme-title">
@@ -124,11 +126,7 @@ export default async function OfficeHoursPage({ searchParams }: Props) {
                       <span className="muted">{to.emptyDay}</span>
                     ) : (
                       <div className="ohday-body">
-                        <OfficeChips office={office} locale={locale} />
-                        {canEdit &&
-                          office.blocks
-                            .filter((b) => b.excuse)
-                            .map((b) => <ExcuseDelete key={b.excuse!.id} id={b.excuse!.id} next={here} label={`${to.excuseForm.delete}: ${formatRange(b)}`} locale={locale} />)}
+                        <OfficeChips office={office} locale={locale} excusable={canEdit ? excusable : undefined} />
                       </div>
                     )}
                   </li>
@@ -136,15 +134,24 @@ export default async function OfficeHoursPage({ searchParams }: Props) {
               </ol>
               {canEdit && (
                 <div className="ohme-actions">
+                  <button type="button" className="btn btn-pop" data-excuse="" aria-haspopup="dialog">{to.excuse}</button>
                   <Link className="btn btn-ghost" href={editHref}>{isMine ? to.edit : to.editOther}</Link>
-                  <details className="excuse" id="excuse" open={Boolean(preselect)}>
-                    <summary className="btn btn-pop">{to.excuse}</summary>
-                    <div className="excuse-panel">
-                      <p className="muted">{to.excuseForm.desc}</p>
-                      <ExcuseForm choices={excuseChoices} preselect={preselect} workspaceId={wsId} userId={focus!} hasChannel={Boolean(wsRow?.excuseChannelId)} locale={locale} />
-                    </div>
-                  </details>
+                  {excusable.size > 0 && <p className="ohme-hint">{to.tapToExcuse}</p>}
                 </div>
+              )}
+              {canEdit && focus && (
+                <ExcuseDialog
+                  key={params.sent ?? params.gone ?? 'open'}
+                  choices={excuseChoices}
+                  today={today}
+                  workspaceId={wsId}
+                  userId={focus}
+                  personName={isMine ? null : focusRow.name}
+                  hasChannel={Boolean(wsRow?.excuseChannelId)}
+                  backHref={here}
+                  openKey={preselect}
+                  locale={locale}
+                />
               )}
             </>
           )}
@@ -156,6 +163,14 @@ export default async function OfficeHoursPage({ searchParams }: Props) {
           <h2 id="ohteam-title">{to.team}</h2>
           <p>{to.teamDesc}</p>
         </div>
+        <ul className="ohlegend" aria-label={to.legendLabel}>
+          {LEGEND.map((s) => (
+            <li key={s}>
+              <span className={`ohm is-${s}`} aria-hidden="true"><span className="ohm-m">{STATUS_MARK[s] || '\u00a0'}</span></span>
+              {to.legend[s]}
+            </li>
+          ))}
+        </ul>
         <div className="ohgrid" role="table" aria-label={`${to.team} · ${ws.name}`}>
           <div className="ohgrid-row ohgrid-head" role="row">
             <span role="columnheader" className="ohgrid-name"><span className="sr-only">{to.team}</span></span>
@@ -164,10 +179,10 @@ export default async function OfficeHoursPage({ searchParams }: Props) {
                 <b>{f.weekdayShort(d)}</b> <span className="num">{Number(d.slice(8))}</span>
               </span>
             ))}
-            <span role="columnheader" className="ohgrid-sum"><span className="sr-only">{to.weekNav}</span></span>
+            <span role="columnheader" className="ohgrid-sum" title={to.sumTitle}>{to.sumHead}</span>
           </div>
           {week.people.map((p, i) => (
-            <TeamRow key={p.userId} p={p} i={i} days={days} today={today} wsId={wsId} canEdit={viewer.isAdmin || p.isYou} t={t} locale={locale} />
+            <TeamRow key={p.userId} p={p} i={i} today={today} wsId={wsId} canEdit={viewer.isAdmin || p.isYou} t={t} f={f} locale={locale} />
           ))}
         </div>
       </section>
@@ -180,23 +195,25 @@ export default async function OfficeHoursPage({ searchParams }: Props) {
   );
 }
 
+const LEGEND: BlockStatus[] = ['done', 'partial', 'missed', 'excused', 'live', 'upcoming'];
+
 function TeamRow({
   p,
   i,
-  days,
   today,
   wsId,
   canEdit,
   t,
+  f,
   locale,
 }: {
   p: PersonWeek;
   i: number;
-  days: string[];
   today: string;
   wsId: string;
   canEdit: boolean;
   t: Messages;
+  f: Formatter;
   locale: Locale;
 }) {
   const to = t.office;
@@ -210,28 +227,54 @@ function TeamRow({
           <Link className="ohgrid-edit" href={`/office-hours?w=${wsId}&u=${p.userId}`} aria-label={`${to.editOther}: ${p.name}`}>✎</Link>
         )}
       </span>
-      {p.days.map(({ date, office }, j) => (
-        <Link
-          key={date}
-          role="cell"
-          className={`ohgrid-cell${date === today ? ' is-today' : ''}`}
-          href={`/users/${p.userId}?w=${wsId}${date === today ? '' : `&d=${date}`}`}
-          aria-label={`${p.name}, ${days[j]}`}
-        >
-          {office.blocks.map((b) => (
-            <span key={b.startMin} className={`ohm is-${b.status}`}>
-              <span className="ohm-t num">{shortRange(b)}</span>
-              <span className="sr-only">
-                {formatRange(b)} <StatusWord block={b} locale={locale} />
-                {b.excuse ? ` “${b.excuse.reason}”` : ''}
-              </span>
-            </span>
-          ))}
-        </Link>
-      ))}
+      {p.days.map(({ date, office }) => {
+        const id = `ohpop-${p.userId}-${date}`;
+        const label = dayName(date, today, t, f);
+        return (
+          <span key={date} role="cell" className={`ohgrid-cell${date === today ? ' is-today' : ''}`}>
+            <button type="button" className="ohgrid-open" popoverTarget={id} aria-label={`${p.name}, ${label}`}>
+              {office.blocks.map((b) => (
+                <span key={b.startMin} className={`ohm is-${b.status}`}>
+                  <span className="ohm-t num">{shortRange(b)}</span>
+                  {STATUS_MARK[b.status] && <span className="ohm-m" aria-hidden="true">{STATUS_MARK[b.status]}</span>}
+                  <span className="sr-only">
+                    {formatRange(b)} {to.legend[b.status]}
+                  </span>
+                </span>
+              ))}
+            </button>
+            <DayPopover id={id} name={p.name} label={label} office={office} href={`/users/${p.userId}?w=${wsId}${date === today ? '' : `&d=${date}`}`} t={t} locale={locale} />
+          </span>
+        );
+      })}
       <span role="cell" className="ohgrid-sum num">
         {!p.hasPlan ? to.noPlanRow : p.summary.over ? `${p.summary.done}/${p.summary.over}` : '—'}
       </span>
+    </div>
+  );
+}
+
+// One person's day, opened from the team grid: every hour in full with its
+// status word and excuse, and a link to the whole day.
+function DayPopover({ id, name, label, office, href, t, locale }: { id: string; name: string; label: string; office: DayOfficeHours; href: string; t: Messages; locale: Locale }) {
+  const to = t.office;
+  return (
+    <div id={id} popover="auto" className="ohpop" role="dialog" aria-label={`${name}, ${label}`}>
+      <div className="ohpop-head">
+        <p className="ohpop-who">
+          <b className="keep-case">{name}</b>
+          <span>{label}</span>
+        </p>
+        <button type="button" className="xdialog-x" popoverTarget={id} popoverTargetAction="hide" aria-label={to.close}>×</button>
+      </div>
+      {office.blocks.length === 0 && office.offPlanMs < 60_000 ? (
+        <p className="muted">{to.noHoursDay}</p>
+      ) : (
+        <OfficeChips office={office} locale={locale} />
+      )}
+      <Link className="ohpop-link" href={href}>
+        {to.openDay} <span aria-hidden="true">→</span>
+      </Link>
     </div>
   );
 }

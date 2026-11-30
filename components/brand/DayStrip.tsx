@@ -1,5 +1,6 @@
 import type { DaySession } from '@/lib/dashboard';
-import type { TimeRange } from '@/lib/officeHours';
+import type { BaseStatus, TimeRange } from '@/lib/officeHours';
+import { hourMarks, percentIn, stripWindow } from '@/lib/stripWindow';
 import { formatter, messages, type Locale } from '@/lib/i18n';
 
 const DAY = 1440;
@@ -16,47 +17,83 @@ function describe(sessions: DaySession[], locale: Locale): string {
   return t.strip.list(sessions.length, parts.join(', '));
 }
 
-// A 24-hour strip of the day: framed ink blocks with a pink "now" line.
+const pos = (window: TimeRange, start: number, end: number, min = 0.6) => {
+  const left = percentIn(window, start);
+  return { left: `${left}%`, width: `${Math.max(min, percentIn(window, end) - left)}%` };
+};
+
+// "8" -> "08", and the end of the day as "24".
+const hourLabel = (m: number) => String(m >= DAY ? 24 : Math.floor(m / 60)).padStart(2, '0');
+
+// The day as two labelled lanes over an hour scale: office hours ("Plan") on
+// top, coloured by how each went, and Slack activity ("Aktif") below, with a
+// pink line and a "şimdi" sticker at the current time. Only the part of the day
+// in `window` is drawn; every card on a page passes the same window so they
+// line up (lib/stripWindow.ts). Without one, the strip fits its own data.
 export function DayStrip({
   sessions,
   nowMin,
   size = 'mini',
   plan = [],
+  window,
   locale,
 }: {
   sessions: DaySession[];
   nowMin?: number | null;
   size?: 'mini' | 'large';
-  // Office hours of the day: drawn behind the activity as dashed boxes, so
-  // plan and reality read in one glance.
-  plan?: TimeRange[];
+  plan?: (TimeRange & { base?: BaseStatus })[];
+  window?: TimeRange;
   locale: Locale;
 }) {
-  const large = size === 'large';
-  const h = large ? 64 : 22;
+  const t = messages(locale);
+  const w = window ?? stripWindow([...sessions, ...plan], nowMin ?? null);
+  const marks = hourMarks(w);
+  const now = nowMin != null && nowMin >= w.startMin && nowMin <= w.endMin ? percentIn(w, nowMin) : null;
+  // Hour labels that would sit under the "şimdi" sticker give way to it.
+  const nearNow = (m: number) => now != null && Math.abs(percentIn(w, m) - now) < 7;
+  const anchor = (p: number) => (p <= 0.5 ? ' is-first' : p >= 99.5 ? ' is-last' : '');
+  // Every cell gets its row, so the now line can lie over the tracks without
+  // pushing them out of place.
+  const actRow = plan.length > 0 ? 2 : 1;
+  const row = (n: number) => ({ gridRow: n });
 
   return (
-    <div className="strip" role="img" aria-label={describe(sessions, locale)}>
-      <div>
-        <svg className="strip-svg" viewBox={`0 0 ${DAY} ${h}`} preserveAspectRatio="none" aria-hidden="true">
-          <rect className="frame" x="0" y="0" width={DAY} height={h} vectorEffect="non-scaling-stroke" />
-          {[180, 360, 540, 720, 900, 1080, 1260].map((x) => (
-            <line key={x} className="tick" x1={x} x2={x} y1={0} y2={h} vectorEffect="non-scaling-stroke" />
-          ))}
-          {plan.map((p) => (
-            <rect key={`p${p.startMin}`} className="plan" x={p.startMin} y={1} width={p.endMin - p.startMin} height={h - 2} vectorEffect="non-scaling-stroke" />
-          ))}
-          {sessions.map((s, i) => (
-            <rect key={i} className={`blk ${s.end ? '' : 'open'}`} x={s.startMin} y={large ? 6 : 3} width={Math.max(4, s.endMin - s.startMin)} height={h - (large ? 12 : 6)} />
-          ))}
-          {nowMin != null && <line className="nowline" x1={nowMin} x2={nowMin} y1={-4} y2={h + 4} vectorEffect="non-scaling-stroke" />}
-        </svg>
-        {large && (
-          <div className="strip-hours" aria-hidden="true">
-            {['00', '03', '06', '09', '12', '15', '18', '21', '24'].map((t) => <span key={t}>{t}</span>)}
-          </div>
+    <div className={`strip strip-${size}`} role="img" aria-label={describe(sessions, locale)}>
+      {plan.length > 0 && (
+        <>
+          <span className="strip-tag" style={row(1)} aria-hidden="true">{t.stripLanes.plan}</span>
+          <span className="strip-track is-plan" style={row(1)} aria-hidden="true">
+            {plan.map((p) => (
+              <span key={p.startMin} className={`strip-plan is-${p.base ?? 'upcoming'}`} style={pos(w, p.startMin, p.endMin)} />
+            ))}
+          </span>
+        </>
+      )}
+      <span className="strip-tag" style={row(actRow)} aria-hidden="true">{t.stripLanes.active}</span>
+      <span className="strip-track is-act" style={row(actRow)} aria-hidden="true">
+        {sessions.map((s, i) => (
+          <span key={i} className="strip-blk" style={pos(w, s.startMin, s.endMin)} />
+        ))}
+      </span>
+      <span className="strip-axis" style={row(actRow + 1)} aria-hidden="true">
+        {marks.map((m) =>
+          nearNow(m) ? null : (
+            <span key={m} className={`strip-hour num${anchor(percentIn(w, m))}`} style={{ left: `${percentIn(w, m)}%` }}>
+              {hourLabel(m)}
+            </span>
+          )
         )}
-      </div>
+        {now != null && (
+          <span className={`strip-nowtag${anchor(now)}`} style={{ left: `${now}%` }}>
+            {t.stripLanes.now}
+          </span>
+        )}
+      </span>
+      {now != null && (
+        <span className="strip-nowcol" style={{ gridRow: `1 / ${actRow + 1}` }} aria-hidden="true">
+          <span className="strip-nowline" style={{ left: `${now}%` }} />
+        </span>
+      )}
     </div>
   );
 }
