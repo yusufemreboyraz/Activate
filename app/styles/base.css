@@ -1,4 +1,4 @@
-/* Base: reset, type, links, focus, selection, theme-only helpers, motion policy. */
+/* Base: reset, type, links, focus, selection, motion policy. */
 
 *, *::before, *::after { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
@@ -13,9 +13,7 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   font-feature-settings: "ss01", "cv11";
-  transition: background-color var(--t) linear, color var(--t) linear;
 }
-:root[data-theme="sinyal"] body { font-size: 14px; }
 
 img, svg { display: block; max-width: 100%; }
 button, input, select { font: inherit; color: inherit; }
@@ -28,9 +26,6 @@ ul, ol, dl, dd { margin: 0; padding: 0; list-style: none; }
 
 /* Only one theme's decoration is visible at a time; both are in the markup so
    switching themes needs no server round trip. */
-:root[data-theme="afis"] .only-sinyal,
-:root:not([data-theme]) .only-sinyal,
-:root[data-theme="sinyal"] .only-afis { display: none !important; }
 
 /* Proper names (workspaces) keep the case they were written in: Turkish case
    rules would turn "AI" into "aı". */
@@ -43,11 +38,9 @@ ul, ol, dl, dd { margin: 0; padding: 0; list-style: none; }
 
 /* Selection: a printer's highlight. */
 ::selection { background: var(--now); color: var(--ink); }
-:root[data-theme="sinyal"] ::selection { background: var(--active); color: var(--active-ink); }
 
-/* Focus is always visible and always in the theme's language. */
+/* Focus is always visible. */
 :focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
-:root[data-theme="sinyal"] :focus-visible { outline: 1px dashed var(--active); outline-offset: 4px; }
 
 .skip {
   position: absolute; left: var(--gutter); top: -60px; z-index: 50;
@@ -57,21 +50,10 @@ ul, ol, dl, dd { margin: 0; padding: 0; list-style: none; }
 
 /* Text links inside prose. */
 .text-link { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
-:root[data-theme="sinyal"] .text-link { text-decoration-style: dashed; text-decoration-thickness: 1px; }
 .text-link:hover { background: var(--ink); color: var(--on-ink); text-decoration: none; }
 
-/* Theme switch wipe (View Transitions). The origin is set by ThemeSwitch. */
-::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
-:root.vt-to-sinyal::view-transition-new(root) { animation: vt-scan 560ms steps(14, end) both; }
-:root.vt-to-afis::view-transition-new(root) { animation: vt-stamp 520ms cubic-bezier(.7, 0, .2, 1) both; }
-@keyframes vt-scan { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0 0 0 0); } }
-@keyframes vt-stamp {
-  from { clip-path: circle(0 at var(--vt-x, 50%) var(--vt-y, 0%)); }
-  to { clip-path: circle(150% at var(--vt-x, 50%) var(--vt-y, 0%)); }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after, ::view-transition-new(root), ::view-transition-old(root) {
+  *, *::before, *::after {
     animation-duration: 1ms !important; animation-iteration-count: 1 !important;
     transition-duration: 1ms !important; scroll-behavior: auto !important;
   }

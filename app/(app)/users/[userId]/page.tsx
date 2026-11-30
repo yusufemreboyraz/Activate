@@ -7,12 +7,16 @@ import { Heatmap } from '@/components/brand/Heatmap';
 import { Presence } from '@/components/brand/Presence';
 import { WeekBars } from '@/components/brand/WeekBars';
 import { DayNav } from '@/components/person/DayNav';
+import { ExcuseDelete } from '@/components/office/ExcuseDelete';
+import { OfficeChips } from '@/components/office/OfficeChips';
+import { formatRange, WEEKDAYS } from '@/lib/officeHours';
+import { canEditPerson } from '@/lib/officeHoursData';
 import { canAccessWorkspace } from '@/lib/access';
 import { getPersonDay } from '@/lib/dashboard';
 import { toneOf } from '@/lib/format';
 import { getI18n } from '@/lib/locale';
 import { prisma } from '@/lib/prisma';
-import { dateStringInZone, isDateString } from '@/lib/time';
+import { addDays, dateStringInZone, isDateString, startOfWeek } from '@/lib/time';
 import { getViewer } from '@/lib/viewer';
 
 export const dynamic = 'force-dynamic';
@@ -45,8 +49,13 @@ export default async function PersonPage({ params, searchParams }: Props) {
   const now = new Date();
   const today = dateStringInZone(now);
   const date = d && isDateString(d) && d <= today ? d : today;
-  const day = await getPersonDay(userId, wsId, date, now);
+  const [day, canEdit] = await Promise.all([getPersonDay(userId, wsId, date, now), canEditPerson(found.viewer, userId, wsId)]);
   if (!day) notFound();
+  const to = t.office;
+  const office = day.office;
+  const hasOffice = office.plan.length > 0 || office.recent.length > 0;
+  const officeHref = `/office-hours?w=${wsId}&u=${userId}`;
+  const monday = startOfWeek(today);
 
   const base = `/users/${userId}?w=${wsId}`;
   const hrefFor = (x: string) => (x === today ? base : `${base}&d=${x}`);
@@ -88,7 +97,8 @@ export default async function PersonPage({ params, searchParams }: Props) {
           <h2 id="day-title">{tp.dayTitle}</h2>
           <p>{tp.dayDesc}</p>
         </div>
-        <DayStrip sessions={day.sessions} nowMin={day.nowMin} size="large" locale={locale} />
+        <DayStrip sessions={day.sessions} nowMin={day.nowMin} size="large" plan={office.day.blocks} locale={locale} />
+        <OfficeChips office={office.day} locale={locale} />
       </section>
 
       <div className="two">
@@ -107,8 +117,7 @@ export default async function PersonPage({ params, searchParams }: Props) {
                   <li key={i} style={{ ['--i' as string]: i }}>
                     <span className="span num">{span.from}<span className="arrow" aria-label={tp.to}>→</span>{span.to}</span>
                     <span className="len">
-                      <span className="sticker only-afis">{span.length}</span>
-                      <span className="only-sinyal">{span.length}</span>
+                      <span className="sticker">{span.length}</span>
                     </span>
                   </li>
                 );
@@ -120,11 +129,77 @@ export default async function PersonPage({ params, searchParams }: Props) {
         <section className="block" aria-labelledby="week-title">
           <div className="block-head">
             <h2 id="week-title">{tp.weekTitle}</h2>
-            <p>{tp.weekTotal(f.duration(day.weekTotalMs))}</p>
+            <p>
+              {tp.weekTotal(f.duration(day.weekTotalMs))}
+              {office.weekPlannedMs.some((x) => x > 0) && <span> · {to.weekLegend}</span>}
+            </p>
           </div>
-          <WeekBars week={day.week} selected={date} today={today} hrefFor={hrefFor} locale={locale} />
+          <WeekBars week={day.week} selected={date} today={today} hrefFor={hrefFor} planned={office.weekPlannedMs} locale={locale} />
         </section>
       </div>
+
+      <section className="block" aria-labelledby="office-title">
+        <div className="block-head">
+          <h2 id="office-title">{to.personTitle}</h2>
+          {office.week.planned > 0 && (
+            <p className="num">{to.summary(office.week.done, office.week.over, office.week.excused, office.week.fill == null ? null : Math.round(office.week.fill * 100), office.week.planned - office.week.over)}</p>
+          )}
+        </div>
+        {!hasOffice ? (
+          <div className="empty">
+            <p>{to.noPlanOther}</p>
+            {canEdit && <div className="empty-actions"><Link className="btn btn-pop" href={`/office-hours/edit?w=${wsId}&u=${userId}`}>{to.editOther}</Link></div>}
+          </div>
+        ) : (
+          <div className="two">
+            <div className="ohplan">
+              <h3 className="h3">{to.planTitle}</h3>
+              <dl>
+                {WEEKDAYS.map((wd) => {
+                  const blocks = office.plan.filter((b) => b.weekday === wd);
+                  return (
+                    <div key={wd} className={blocks.length ? '' : 'is-off'}>
+                      <dt>{f.weekday(addDays(monday, wd - 1))}</dt>
+                      <dd className="num">{blocks.length ? blocks.map(formatRange).join(', ') : '—'}</dd>
+                    </div>
+                  );
+                })}
+              </dl>
+              {canEdit && (
+                <div className="empty-actions">
+                  <Link className="btn btn-ghost" href={`/office-hours/edit?w=${wsId}&u=${userId}`}>{to.editOther}</Link>
+                  <Link className="btn btn-ghost" href={`${officeHref}#excuse`}>{to.excuse}</Link>
+                </div>
+              )}
+            </div>
+            <div className="ohrecent">
+              <h3 className="h3">{to.recentTitle}</h3>
+              {office.recent.length === 0 ? (
+                <p className="muted">{to.recentNone}</p>
+              ) : (
+                <ol className="ohdays">
+                  {office.recent.map((r) => (
+                    <li key={r.date} className={`ohday${r.date === date ? ' is-sel' : ''}`}>
+                      <Link className="ohday-name" href={hrefFor(r.date)} scroll={false}>
+                        {to.dayName(r.date, today, addDays(today, 1), addDays(today, -1), f.weekday(r.date), f.dayMonth(r.date))}
+                      </Link>
+                      <div className="ohday-body">
+                        <OfficeChips office={r.office} locale={locale} />
+                        {canEdit &&
+                          r.office.blocks
+                            .filter((b) => b.excuse)
+                            .map((b) => (
+                              <ExcuseDelete key={b.excuse!.id} id={b.excuse!.id} next={hrefFor(date)} label={`${to.excuseForm.delete}: ${formatRange(b)}`} locale={locale} />
+                            ))}
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </div>
+          </div>
+        )}
+      </section>
 
       <section className="block" aria-labelledby="year-title">
         <div className="block-head">

@@ -1,11 +1,8 @@
 import type { Metadata } from 'next';
-import { cookies } from 'next/headers';
 import { signInWithLink } from '@/app/actions';
 import { Logo } from '@/components/brand/Logo';
 import { LangSwitch } from '@/components/shell/LangSwitch';
-import { ThemeSwitch } from '@/components/shell/ThemeSwitch';
 import { getI18n } from '@/lib/locale';
-import { parseTheme, THEME_COOKIE } from '@/lib/theme';
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getI18n()).t.meta.linkSignIn };
@@ -15,17 +12,13 @@ export async function generateMetadata(): Promise<Metadata> {
 // button is pressed (POST), never on page load.
 export default async function LinkSignIn({ searchParams }: { searchParams: Promise<{ t?: string }> }) {
   const { t } = await searchParams;
-  const theme = parseTheme((await cookies()).get(THEME_COOKIE)?.value);
   const { locale, t: msg } = await getI18n();
   const tl = msg.link;
   return (
     <main id="main" className="poster">
       <div className="poster-top">
         <Logo href="/signin" locale={locale} />
-        <div className="poster-switches">
-          <LangSwitch initial={locale} />
-          <ThemeSwitch initial={theme} locale={locale} />
-        </div>
+        <LangSwitch initial={locale} />
       </div>
       <div className="poster-main">
         <h1 className="poster-title" style={{ ['--chars' as string]: 7 }}>

@@ -7,6 +7,8 @@ import { Ticker } from '@/components/brand/Ticker';
 import { Fresh } from '@/components/live/Fresh';
 import { LiveStatus } from '@/components/live/LiveStatus';
 import { DayNav } from '@/components/person/DayNav';
+import { OfficeChips } from '@/components/office/OfficeChips';
+import { summarize, type BlockStatus } from '@/lib/officeHours';
 import { getWorkspaceDay, type PersonToday } from '@/lib/dashboard';
 import { toneOf } from '@/lib/format';
 import type { Formatter, Messages } from '@/lib/i18n';
@@ -74,6 +76,10 @@ export default async function TodayPage({ searchParams }: Props) {
   const hrefFor = (d: string) => (d === todayDate ? base : `${base}&d=${d}`);
   const withPeople = today.people.filter((p) => p.todayMs > 0).length;
   const pastCap = tt.pastCap(f.dayMonth(date), today.people.length, withPeople);
+  const teamOffice = summarize(today.people.flatMap((p) => p.office.blocks));
+  const ORDER: BlockStatus[] = ['done', 'live', 'partial', 'missed', 'excused', 'upcoming'];
+  const officeParts = ORDER.filter((st) => teamOffice[st] > 0).map((st) => t.office.count(teamOffice[st], st));
+  const officeLine = live ? t.office.teamLine(teamOffice.planned, officeParts) : t.office.teamLinePast(f.dayMonth(date), teamOffice.planned, officeParts);
 
   return (
     <>
@@ -109,6 +115,11 @@ export default async function TodayPage({ searchParams }: Props) {
             </p>
           </>
         )}
+        {teamOffice.planned > 0 && (
+          <p className="hero-oh">
+            <Link href={`/office-hours?w=${wsId}`}>{officeLine}<span aria-hidden="true"> →</span></Link>
+          </p>
+        )}
       </section>
 
       <Ticker events={today.events} live={live} locale={locale} />
@@ -118,8 +129,7 @@ export default async function TodayPage({ searchParams }: Props) {
           <h2 id="team-title">{tt.title}</h2>
           <p>
             {tt.order(live)} ·{' '}
-            <span className="only-afis">{tt.stripAfis(live)}</span>
-            <span className="only-sinyal">{tt.stripSinyal(live)}</span>
+            {tt.strip(live)}
           </p>
         </div>
 
@@ -149,7 +159,8 @@ export default async function TodayPage({ searchParams }: Props) {
                       <Fresh value={time}>{time}</Fresh>
                     </span>
                     <span className="person-since">{since(p, now, live, t, f)}</span>
-                    <DayStrip sessions={p.sessions} nowMin={today.nowMin} locale={locale} />
+                    <DayStrip sessions={p.sessions} nowMin={today.nowMin} plan={p.office.blocks} locale={locale} />
+                    <OfficeChips office={p.office} locale={locale} showOffPlan={false} />
                     <span className="person-go" aria-hidden="true">→</span>
                   </Link>
                 </li>

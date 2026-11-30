@@ -4,14 +4,6 @@ import type { HeatmapDay } from '@/lib/activityService';
 import { formatter, messages, type Locale } from '@/lib/i18n';
 
 const HOUR = 3_600_000;
-const CHARS = ['·', '░', '▒', '▓', '█'];
-
-// Sinyal prints the whole hours of the day as a digit (· for none, + for 10 or more).
-function hoursChar(ms: number): string {
-  if (ms <= 0) return '·';
-  const h = Math.floor(ms / HOUR);
-  return h >= 10 ? '+' : String(h);
-}
 
 export function heatLevel(ms: number): number {
   if (ms <= 0) return 0;
@@ -26,8 +18,7 @@ function mondayIndex(date: string): number {
   return (new Date(`${date}T12:00:00Z`).getUTCDay() + 6) % 7;
 }
 
-// The year at a glance. Squares in Afiş, block characters in Sinyal: the same
-// cells, printed differently. Cells are links to that day but stay out of the
+// The year at a glance, one square per day. Cells are links to that day but stay out of the
 // tab order; the day navigation above is the keyboard path.
 export function Heatmap({
   days,
@@ -75,16 +66,15 @@ export function Heatmap({
             return future ? (
               <span key={d.date} className={cls} style={style} />
             ) : (
-              <Link key={d.date} href={hrefFor(d.date)} className={cls} style={style} data-c={hoursChar(d.totalActiveMs)} title={label} tabIndex={-1} scroll={false} />
+              <Link key={d.date} href={hrefFor(d.date)} className={cls} style={style} title={label} tabIndex={-1} scroll={false} />
             );
           })}
         </div>
       </ScrollEnd>
       <div className="heat-legend" aria-hidden="true">
-        <span className="only-afis">{t.less}</span>
-        {[0, 1, 2, 3, 4].map((l) => <span key={l} className={`hc l${l} only-afis`} data-c={CHARS[l]} />)}
-        <span className="only-afis">{t.more}</span>
-        <span className="only-sinyal">{t.sinyal}</span>
+        <span>{t.less}</span>
+        {[0, 1, 2, 3, 4].map((l) => <span key={l} className={`hc l${l}`} />)}
+        <span>{t.more}</span>
       </div>
     </div>
   );

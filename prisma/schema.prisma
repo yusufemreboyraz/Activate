@@ -29,6 +29,8 @@ model Workspace {
 
   userStatuses     UserStatus[]
   activitySessions ActivitySession[]
+  officeHourBlocks OfficeHourBlock[]
+  officeHourExcuses OfficeHourExcuse[]
 
   @@map("slack_workspaces")
 }
@@ -105,3 +107,44 @@ model LoginLink {
   @@map("login_links")
 }
 
+
+// A weekly office hour: one person, one weekday, one time range. Plans are
+// versioned instead of edited in place: saving closes the current rows
+// (validTo = yesterday) and opens new ones (validFrom = today), so past days
+// keep being judged against the plan that applied then. See lib/officeHours.ts.
+model OfficeHourBlock {
+  id          String    @id @default(cuid())
+  userId      String    @map("user_id") // Slack user id (UserStatus.userId)
+  workspaceId String    @map("workspace_id")
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  weekday     Int // 1 = Monday ... 7 = Sunday
+  startMin    Int       @map("start_min") // minutes from local midnight
+  endMin      Int       @map("end_min") // startMin < endMin <= 1440
+  validFrom   String    @map("valid_from") // YYYY-MM-DD, inclusive
+  validTo     String?   @map("valid_to") // YYYY-MM-DD, inclusive; null = still in force
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  @@index([workspaceId, userId, validFrom])
+  @@map("office_hour_blocks")
+}
+
+// A reason given for an office hour that will be (or was) missed. It stores
+// the time range of the block on that day, so it stays put if the plan changes.
+// One excuse written for several blocks shares a groupId.
+model OfficeHourExcuse {
+  id          String    @id @default(cuid())
+  groupId     String    @map("group_id")
+  userId      String    @map("user_id")
+  workspaceId String    @map("workspace_id")
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  date        String // YYYY-MM-DD
+  startMin    Int       @map("start_min")
+  endMin      Int       @map("end_min")
+  reason      String
+  createdBy   String    @map("created_by") // email of whoever wrote it
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  @@index([workspaceId, date])
+  @@index([userId, date])
+  @@map("office_hour_excuses")
+}
