@@ -129,8 +129,7 @@ export default async function TodayPage({ searchParams }: Props) {
           <h2 id="team-title">{tt.title}</h2>
           <p>
             {tt.order(live)} ·{' '}
-            <span className="only-afis">{tt.stripAfis(live)}</span>
-            <span className="only-sinyal">{tt.stripSinyal(live)}</span>
+            {tt.strip(live)}
           </p>
         </div>
 

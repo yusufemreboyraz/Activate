@@ -3,36 +3,10 @@ import type { TimeRange } from '@/lib/officeHours';
 import { formatter, messages, type Locale } from '@/lib/i18n';
 
 const DAY = 1440;
-const CHARS = ['·', '▒', '█'];
 
 function minuteLabel(min: number): string {
   const m = Math.max(0, Math.min(DAY, Math.round(min)));
   return `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
-}
-
-// Hour labels every 3 hours, aligned to the strip's cells (the first cell is
-// the strip's opening "|").
-function ruler(buckets: number): string[] {
-  const cells = Array.from({ length: buckets + 3 }, () => ' ');
-  for (let h = 0; h <= 24; h += 3) {
-    // 24 ends at the closing bar instead of starting there.
-    const pos = h === 24 ? buckets : 1 + (h * buckets) / 24;
-    const label = String(h).padStart(2, '0');
-    cells[pos] = label[0]!;
-    cells[pos + 1] = label[1]!;
-  }
-  return cells;
-}
-
-// Fraction of each bucket covered by sessions.
-function coverage(sessions: DaySession[], buckets: number): number[] {
-  const size = DAY / buckets;
-  return Array.from({ length: buckets }, (_, b) => {
-    const from = b * size, to = from + size;
-    let covered = 0;
-    for (const s of sessions) covered += Math.max(0, Math.min(to, s.endMin) - Math.max(from, s.startMin));
-    return covered / size;
-  });
 }
 
 function describe(sessions: DaySession[], locale: Locale): string {
@@ -42,8 +16,7 @@ function describe(sessions: DaySession[], locale: Locale): string {
   return t.strip.list(sessions.length, parts.join(', '));
 }
 
-// A 24-hour strip of the day. Afiş prints framed ink blocks with a pink "now"
-// line; Sinyal prints one character per bucket.
+// A 24-hour strip of the day: framed ink blocks with a pink "now" line.
 export function DayStrip({
   sessions,
   nowMin,
@@ -54,22 +27,17 @@ export function DayStrip({
   sessions: DaySession[];
   nowMin?: number | null;
   size?: 'mini' | 'large';
-  // Office hours of the day: drawn behind the activity as dashed boxes (Afiş)
-  // or underlined cells (Sinyal), so plan and reality read in one glance.
+  // Office hours of the day: drawn behind the activity as dashed boxes, so
+  // plan and reality read in one glance.
   plan?: TimeRange[];
   locale: Locale;
 }) {
   const large = size === 'large';
   const h = large ? 64 : 22;
-  const buckets = large ? 96 : 24;
-  const cov = coverage(sessions, buckets);
-  const nowBucket = nowMin != null ? Math.floor((nowMin / DAY) * buckets) : null;
-  const bucketMin = DAY / buckets;
-  const inPlan = (i: number) => plan.some((p) => p.startMin < (i + 1) * bucketMin && p.endMin > i * bucketMin);
 
   return (
     <div className="strip" role="img" aria-label={describe(sessions, locale)}>
-      <div className="only-afis">
+      <div>
         <svg className="strip-svg" viewBox={`0 0 ${DAY} ${h}`} preserveAspectRatio="none" aria-hidden="true">
           <rect className="frame" x="0" y="0" width={DAY} height={h} vectorEffect="non-scaling-stroke" />
           {[180, 360, 540, 720, 900, 1080, 1260].map((x) => (
@@ -88,27 +56,6 @@ export function DayStrip({
             {['00', '03', '06', '09', '12', '15', '18', '21', '24'].map((t) => <span key={t}>{t}</span>)}
           </div>
         )}
-      </div>
-      <div className="only-sinyal strip-txt" aria-hidden="true">
-        {large && (
-          <div className="strip-ruler">
-            {ruler(buckets).map((ch, i) => <span key={i} className="cell">{ch}</span>)}
-          </div>
-        )}
-        <div>
-          <span className="cell">|</span>
-          {cov.map((c, i) => {
-            const future = nowBucket != null && i > nowBucket;
-            const level = c === 0 ? 0 : c < 0.5 ? 1 : 2;
-            const isNow = nowBucket === i;
-            return (
-              <span key={i} className={`cell${isNow ? ' now' : level ? ' on' : ''}${inPlan(i) ? ' plan' : ''}`}>
-                {future ? ' ' : isNow && level === 0 ? '▏' : CHARS[level]}
-              </span>
-            );
-          })}
-          <span className="cell">|</span>
-        </div>
       </div>
     </div>
   );

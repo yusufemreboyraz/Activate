@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
-// Plays the theme's "changed" animation when `value` changes after the first
-// render (a stamp in Afiş, an inverted flash in Sinyal).
+// Plays the "changed" stamp animation when `value` changes after the first
+// render.
 export function Fresh({ value, children, className = '' }: { value: string | number; children: ReactNode; className?: string }) {
   const prev = useRef(value);
   const [version, setVersion] = useState(0);

@@ -117,8 +117,7 @@ export default async function PersonPage({ params, searchParams }: Props) {
                   <li key={i} style={{ ['--i' as string]: i }}>
                     <span className="span num">{span.from}<span className="arrow" aria-label={tp.to}>→</span>{span.to}</span>
                     <span className="len">
-                      <span className="sticker only-afis">{span.length}</span>
-                      <span className="only-sinyal">{span.length}</span>
+                      <span className="sticker">{span.length}</span>
                     </span>
                   </li>
                 );
@@ -132,7 +131,7 @@ export default async function PersonPage({ params, searchParams }: Props) {
             <h2 id="week-title">{tp.weekTitle}</h2>
             <p>
               {tp.weekTotal(f.duration(day.weekTotalMs))}
-              {office.weekPlannedMs.some((x) => x > 0) && <span className="only-afis"> · {to.weekLegend}</span>}
+              {office.weekPlannedMs.some((x) => x > 0) && <span> · {to.weekLegend}</span>}
             </p>
           </div>
           <WeekBars week={day.week} selected={date} today={today} hrefFor={hrefFor} planned={office.weekPlannedMs} locale={locale} />

@@ -2,8 +2,7 @@ import { formatRange, type BlockDay, type DayOfficeHours } from '@/lib/officeHou
 import { formatter, messages, type Locale } from '@/lib/i18n';
 
 // One sticker per office hour, then the time spent outside the plan.
-// Afiş prints them as small rotated stickers; Sinyal as `14:00–18:00 [yapıldı]`.
-// The word is always printed, so colour never carries the state alone.
+// Each prints as a small rotated sticker; the word is always printed, so colour never carries the state alone.
 export function OfficeChips({ office, locale, showOffPlan = true }: { office: DayOfficeHours; locale: Locale; showOffPlan?: boolean }) {
   const t = messages(locale).office;
   const f = formatter(locale);

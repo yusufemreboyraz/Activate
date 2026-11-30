@@ -1,9 +1,8 @@
 import type { TeamEvent } from '@/lib/dashboard';
 import { formatter, messages, type Locale } from '@/lib/i18n';
 
-// Today's comings and goings, newest last, as a stacked log in both themes.
-// Afiş prints it as an ink panel with a sticker per event; Sinyal as the tail
-// of a terminal log with a blinking prompt.
+// Today's comings and goings, newest last, as a stacked log: an ink panel
+// with a sticker per event.
 export function Ticker({ events, live = true, locale }: { events: TeamEvent[]; live?: boolean; locale: Locale }) {
   const t = messages(locale).log;
   const f = formatter(locale);
@@ -35,12 +34,6 @@ export function Ticker({ events, live = true, locale }: { events: TeamEvent[]; l
             </span>
           </li>
         ))}
-        {live && (
-          <li className="prompt only-sinyal" style={{ ['--i' as string]: tail.length }} aria-hidden="true">
-            <span>&gt;</span>
-            <span>{t.watching}<span className="cursor" /></span>
-          </li>
-        )}
       </ol>
     </section>
   );
