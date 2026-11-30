@@ -52,6 +52,8 @@ Pick colours from the tokens in `app/styles/tokens.css`, never from literals in 
 | Presence | rotated `● AKTİF` sticker (wobbles), grey `UZAKTA` sticker |
 | Day strip (24h) | framed bar, ink blocks for active stretches, pink "now" line, office hours as dashed lime boxes behind |
 | Office hours | per block: `14:00–18:00` + status sticker (lime done, yellow partly, red missed, dashed grey excused, pink on now, dashed upcoming); the team week is a grid of the same colours |
+| Feature tour | intro card bottom right with a pink tilted `YENİ` sticker; steps are a stock-paper balloon with hard shadow, a lime `3/6` sticker, Geri/İleri, and a dashed pink outline around the real control with the page dimmed behind; a step without its control on the page shows centred; phone: balloon becomes a bottom sheet |
+| Notice | bordered panel with an ink `ACTIVATE GÜNCELLENDİ` sticker; yellow with hard shadow when the reader can act (reconnect), plain paper when they can only pass it on |
 | Log | ink panel, one row per event: `hh:mm` · NAME · lime `AKTİF OLDU` / grey `UZAKLAŞTI` sticker, newest last |
 | Heatmap | square cells, five steps from stock to lime to ink |
 | Button | ink border, hard shadow, presses into its shadow |

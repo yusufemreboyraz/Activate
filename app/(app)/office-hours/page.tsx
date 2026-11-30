@@ -4,6 +4,8 @@ import type { Metadata } from 'next';
 import { Avatar } from '@/components/brand/Avatar';
 import { ExcuseForm, type ExcuseChoice } from '@/components/office/ExcuseForm';
 import { ExcuseDelete } from '@/components/office/ExcuseDelete';
+import { ReconnectNotice } from '@/components/office/ReconnectNotice';
+import { reconnectState } from '@/lib/reconnect';
 import { OfficeChips, StatusWord } from '@/components/office/OfficeChips';
 import { getExcuseChoices, getWorkspaceWeek, type PersonWeek } from '@/lib/dashboard';
 import { formatRange, type BlockDay, type OfficeSummary } from '@/lib/officeHours';
@@ -57,10 +59,11 @@ export default async function OfficeHoursPage({ searchParams }: Props) {
   const focus = params.u && params.u !== me && (await canEditPerson(viewer, params.u, wsId)) ? params.u : me;
   const canEdit = focus != null && (focus === me || (await canEditPerson(viewer, focus, wsId)));
 
-  const [week, choices, wsRow] = await Promise.all([
+  const [week, choices, wsRow, reconnect] = await Promise.all([
     getWorkspaceWeek(wsId, weekStart, now, viewer.email),
     focus && canEdit ? getExcuseChoices(wsId, focus, now) : Promise.resolve([]),
     prisma.workspace.findUnique({ where: { id: wsId }, select: { excuseChannelId: true } }),
+    reconnectState(wsId, viewer.email),
   ]);
   const focusRow = week.people.find((p) => p.userId === focus) ?? null;
   const isMine = focus === me;
@@ -83,6 +86,7 @@ export default async function OfficeHoursPage({ searchParams }: Props) {
 
   return (
     <>
+      <ReconnectNotice state={reconnect} workspaceId={wsId} locale={locale} />
       <nav className="daynav" aria-label={to.weekNav}>
         <Link className="daynav-btn" href={weekHref(addDays(weekStart, -7))} scroll={false} aria-label={to.prevWeek}>‹</Link>
         <div className="daynav-date" aria-live="polite">

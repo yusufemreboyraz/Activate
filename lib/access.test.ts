@@ -118,12 +118,33 @@ describe('API routes are scoped to the caller', () => {
     vi.stubEnv('SLACK_CLIENT_ID', '123.456');
     vi.stubEnv('APP_BASE_URL', 'https://activate.test');
     const { GET } = await import('@/app/api/slack/install/route');
+    const req = (q = '') => new NextRequest(`https://x.test/api/slack/install${q}`);
     sessionEmail = 'ali@example.com';
-    expect((await GET()).status).toBe(403);
+    expect((await GET(req())).status).toBe(403);
     sessionEmail = 'admin@example.com';
-    const res = await GET();
+    const res = await GET(req());
     expect(res.status).toBe(307);
-    expect(res.headers.get('location')).toContain('scope=users%3Aread%2Cusers%3Aread.email%2Ccommands');
+    expect(res.headers.get('location')).toContain('scope=users%3Aread%2Cusers%3Aread.email%2Ccommands%2Cchat%3Awrite');
+    vi.unstubAllEnvs();
+  });
+
+  it("lets a workspace's own Slack admin reconnect only that workspace", async () => {
+    vi.stubEnv('SLACK_CLIENT_ID', '123.456');
+    vi.stubEnv('APP_BASE_URL', 'https://activate.test');
+    await prisma.userStatus.update({ where: { userId: 'U_ALI_K' }, data: { isSlackAdmin: true } });
+    const { GET } = await import('@/app/api/slack/install/route');
+    const req = (q: string) => new NextRequest(`https://x.test/api/slack/install${q}`);
+    sessionEmail = 'ali@example.com';
+    const ok = await GET(req('?team=T_NORTHWIND'));
+    expect(ok.status).toBe(307);
+    expect(ok.headers.get('location')).toContain('team=T_NORTHWIND');
+    expect(ok.headers.get('set-cookie')).toContain('activate_slack_reconnect=T_NORTHWIND');
+    // Not an admin there, and not a connected workspace: refused.
+    expect((await GET(req('?team=T_ACME'))).status).toBe(403);
+    expect((await GET(req('?team=T_NEW'))).status).toBe(403);
+    // A plain member of the workspace cannot reconnect it.
+    sessionEmail = 'me@example.com';
+    expect((await GET(req('?team=T_NORTHWIND'))).status).toBe(403);
     vi.unstubAllEnvs();
   });
 });

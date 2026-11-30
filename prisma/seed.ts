@@ -131,7 +131,7 @@ async function seedOfficeHours(workspaceId: string, p: Person, nowMs: number) {
 
 async function main() {
   const nowMs = Date.now();
-  await prisma.$executeRawUnsafe('TRUNCATE TABLE activity_sessions, user_statuses, slack_workspaces, cron_locks, office_hour_blocks, office_hour_excuses RESTART IDENTITY CASCADE');
+  await prisma.$executeRawUnsafe('TRUNCATE TABLE activity_sessions, user_statuses, slack_workspaces, cron_locks, office_hour_blocks, office_hour_excuses, office_hour_reminders, office_hour_prefs, viewer_prefs RESTART IDENTITY CASCADE');
 
   const viewer = process.env.SEED_VIEWER_EMAIL?.toLowerCase();
 
@@ -172,6 +172,7 @@ async function main() {
           displayName: p.name.split(' ')[0],
           email: p.email,
           isGuest: Boolean(p.guest),
+          isSlackAdmin: p.id === 'U_DEV_MERT' || p.id === 'U_DEV_ZEYNEP',
           presence: open ? 'active' : 'away',
           activeSessionId: open,
           statusText: p.rhythm === 'light' ? 'Yarı zamanlı' : '',

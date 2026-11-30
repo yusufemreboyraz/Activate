@@ -16,6 +16,8 @@ export interface SlackMember {
   image: string;
   email: string | null; // needs the users:read.email scope
   isGuest: boolean;
+  // Workspace admin or owner in Slack: may reconnect the workspace to Activate.
+  isAdmin?: boolean;
 }
 
 export interface SlackPresenceApi {
@@ -66,6 +68,7 @@ export function createSlackPresenceApi(botToken: string): SlackPresenceApi {
             image: p.is_custom_image ? p.image_original || p.image_512 || p.image_192 || '' : '',
             email: p.email ? p.email.toLowerCase() : null,
             isGuest: Boolean(m.is_restricted || m.is_ultra_restricted),
+            isAdmin: Boolean(m.is_admin || m.is_owner || m.is_primary_owner),
           });
         }
         cursor = res.response_metadata?.next_cursor || undefined;
@@ -199,6 +202,7 @@ export async function syncWorkspacePresence(
         avatarFlat,
         email: member.email,
         isGuest: member.isGuest,
+        isSlackAdmin: Boolean(member.isAdmin),
         isMember: true,
         updatedAt: now,
       };
