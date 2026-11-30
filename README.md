@@ -36,7 +36,8 @@ It is built to be looked at: a concert poster in stock paper, ink, hard shadows 
 - **One run at a time.** A lease row in `cron_locks` (`withCronLease` in `lib/presenceSync.ts`) stops two overlapping runs from both writing sessions.
 - **Days are local.** Day boundaries and times use `APP_TIMEZONE` (default `Europe/Istanbul`), see `lib/time.ts`.
 - **Rendering.** Pages are React Server Components that read the day straight from Postgres (`lib/dashboard.ts`, `lib/activityService.ts`) and refresh themselves while the day is live. Authenticated JSON routes (`/api/workspaces`, `/api/user-statuses`, `/api/activity`, `/api/activity/heatmap`) expose the same data.
-- **Slash command.** `POST /api/slack/webhook` verifies Slack's request signature and answers `/activate` with the caller's active time today and this week plus a sign-in link, visible only to them.
+- **Slash command.** `POST /api/slack/webhook` verifies Slack's request signature and answers `/activate` with the caller's active time today and this week, today's office hours and a sign-in link, visible only to them. `/activate mazeret [text]` opens a modal listing the caller's office hours from yesterday to a week ahead, grouped by day, to excuse one or several at once; `/activate kanal` (admins) picks the channel excuses are announced in. Announcements are edited when an excuse is deleted.
+- **Reminders.** After each presence sync the cron DMs everyone whose office hour starts within 10 minutes, unless they are already active, already excused it or turned reminders off; a row in `office_hour_reminders` makes each one go out once (`lib/slackOfficeHours.ts`).
 - **Design and language.** The look is design tokens over one set of components (`app/styles/tokens.css`, `app/styles/app.css`, `components/brand/`), with the rules in `DESIGN.md`. Every string, plus date and duration formatting, lives in `lib/i18n.ts` in Turkish and English; the TR/EN switch stores the choice in a cookie, so the server renders the right language first.
 
 ## Security model
@@ -91,7 +92,7 @@ TOKEN_ENCRYPTION_KEY=        # openssl rand -base64 32
 
 ## Slack app
 
-`app.slack.manifest.json` is the app's manifest (paste it into the app's **App Manifest** page). Bot scopes are `users:read` and `commands`; user scopes `openid`, `email`, `profile` are for Sign in with Slack. Redirect URLs cover both the bot install callback (`/api/auth/slack/callback`) and the sign-in callback (`/api/auth/callback/slack`).
+`app.slack.manifest.json` is the app's manifest (paste it into the app's **App Manifest** page). Bot scopes are `users:read`, `users:read.email`, `commands` and `chat:write` (excuse announcements and reminder DMs); interactivity posts to `/api/slack/webhook` (the excuse modal and its buttons), and the App Home messages tab is on so reminders can arrive as DMs. Adding a scope means every connected workspace has to be connected once more ("Slack workspace bağla"); user scopes `openid`, `email`, `profile` are for Sign in with Slack. Redirect URLs cover both the bot install callback (`/api/auth/slack/callback`) and the sign-in callback (`/api/auth/callback/slack`).
 
 ## Development
 

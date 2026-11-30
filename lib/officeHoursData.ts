@@ -136,6 +136,15 @@ export async function createExcuses(input: {
   return { ok: true, groupId, targets };
 }
 
+export async function getRemind(userId: string): Promise<boolean> {
+  const row = await prisma.officeHourPrefs.findUnique({ where: { userId } });
+  return row?.remind ?? true;
+}
+
+export async function setRemind(userId: string, remind: boolean): Promise<void> {
+  await prisma.officeHourPrefs.upsert({ where: { userId }, create: { userId, remind }, update: { remind } });
+}
+
 export async function findExcuse(id: string) {
   return prisma.officeHourExcuse.findUnique({ where: { id } });
 }

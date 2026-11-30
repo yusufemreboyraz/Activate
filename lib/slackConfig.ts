@@ -1,6 +1,7 @@
 // Slack OAuth settings shared by the install and callback routes.
 // users:read.email lets dashboard access follow workspace membership (lib/access.ts).
-export const SLACK_BOT_SCOPES = ['users:read', 'users:read.email', 'commands'];
+// chat:write posts office hour excuses to a channel and reminders as DMs.
+export const SLACK_BOT_SCOPES = ['users:read', 'users:read.email', 'commands', 'chat:write'];
 export const OAUTH_STATE_COOKIE = 'activate_slack_oauth_state';
 
 export function baseUrl(): string {

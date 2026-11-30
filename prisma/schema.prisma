@@ -26,6 +26,8 @@ model Workspace {
   scopes           String?
   installationDate DateTime @default(now())
   status           String   @default("active")
+  // Channel that office hour excuses are posted to, set with `/activate kanal`.
+  excuseChannelId  String?  @map("excuse_channel_id")
 
   userStatuses     UserStatus[]
   activitySessions ActivitySession[]
@@ -143,8 +145,32 @@ model OfficeHourExcuse {
   reason      String
   createdBy   String    @map("created_by") // email of whoever wrote it
   createdAt   DateTime  @default(now()) @map("created_at")
+  // The channel message announcing this excuse (shared by its group), so a
+  // deletion can update it.
+  slackChannel String?  @map("slack_channel")
+  slackTs      String?  @map("slack_ts")
 
   @@index([workspaceId, date])
   @@index([userId, date])
   @@map("office_hour_excuses")
+}
+
+// One row per office hour a Slack reminder went out for, so the 2-minute cron
+// never sends the same one twice.
+model OfficeHourReminder {
+  userId   String   @map("user_id")
+  date     String // YYYY-MM-DD
+  startMin Int      @map("start_min")
+  sentAt   DateTime @default(now()) @map("sent_at")
+
+  @@id([userId, date, startMin])
+  @@map("office_hour_reminders")
+}
+
+// Per-person office hour settings.
+model OfficeHourPrefs {
+  userId String  @id @map("user_id")
+  remind Boolean @default(true) // Slack DM 10 minutes before each office hour
+
+  @@map("office_hour_prefs")
 }

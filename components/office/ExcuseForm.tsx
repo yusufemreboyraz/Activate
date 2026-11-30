@@ -19,8 +19,10 @@ export function ExcuseForm({
   preselect,
   workspaceId,
   userId,
+  hasChannel,
   locale,
 }: {
+  hasChannel: boolean;
   choices: ExcuseChoice[];
   preselect: string | null;
   workspaceId: string;
@@ -73,6 +75,12 @@ export function ExcuseForm({
         />
         <span className="excuse-count num" aria-hidden="true">{reason.length}/{MAX_REASON}</span>
       </label>
+      {hasChannel && (
+        <label className="excuse-notify">
+          <input type="checkbox" name="notify" defaultChecked />
+          <span>{t.notify}</span>
+        </label>
+      )}
       {state?.error && <p className="formerr" role="alert">{t.errors[state.error]}</p>}
       <div>
         <button type="submit" className="btn btn-pop" disabled={pending}>{pending ? t.sending : t.send}</button>

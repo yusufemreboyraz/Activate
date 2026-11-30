@@ -11,6 +11,7 @@ import { canEditPerson, viewerUserId } from '@/lib/officeHoursData';
 import { toneOf } from '@/lib/format';
 import type { Formatter, Locale, Messages } from '@/lib/i18n';
 import { getI18n } from '@/lib/locale';
+import { prisma } from '@/lib/prisma';
 import { addDays, dateStringInZone, isDateString, startOfWeek } from '@/lib/time';
 import { getViewer, pickWorkspace } from '@/lib/viewer';
 
@@ -56,9 +57,10 @@ export default async function OfficeHoursPage({ searchParams }: Props) {
   const focus = params.u && params.u !== me && (await canEditPerson(viewer, params.u, wsId)) ? params.u : me;
   const canEdit = focus != null && (focus === me || (await canEditPerson(viewer, focus, wsId)));
 
-  const [week, choices] = await Promise.all([
+  const [week, choices, wsRow] = await Promise.all([
     getWorkspaceWeek(wsId, weekStart, now, viewer.email),
     focus && canEdit ? getExcuseChoices(wsId, focus, now) : Promise.resolve([]),
+    prisma.workspace.findUnique({ where: { id: wsId }, select: { excuseChannelId: true } }),
   ]);
   const focusRow = week.people.find((p) => p.userId === focus) ?? null;
   const isMine = focus === me;
@@ -135,7 +137,7 @@ export default async function OfficeHoursPage({ searchParams }: Props) {
                     <summary className="btn btn-pop">{to.excuse}</summary>
                     <div className="excuse-panel">
                       <p className="muted">{to.excuseForm.desc}</p>
-                      <ExcuseForm choices={excuseChoices} preselect={preselect} workspaceId={wsId} userId={focus!} locale={locale} />
+                      <ExcuseForm choices={excuseChoices} preselect={preselect} workspaceId={wsId} userId={focus!} hasChannel={Boolean(wsRow?.excuseChannelId)} locale={locale} />
                     </div>
                   </details>
                 </div>

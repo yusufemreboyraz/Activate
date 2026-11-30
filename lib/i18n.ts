@@ -306,6 +306,7 @@ const tr = {
       saving: 'Kaydediliyor…',
       cancel: 'Vazgeç',
       saved: 'Kaydedildi. Yeni saatler bugünden itibaren geçerli.',
+      remind: 'Her ofis saatimden 10 dakika önce Slack’ten hatırlat (zaten aktifsem ya da mazeret yazdıysam gelmez)',
       errors: {
         step: 'Saatler 15 dakikalık adımlarla girilmeli.',
         range: 'Bitiş saati başlangıçtan sonra olmalı.',
@@ -324,6 +325,7 @@ const tr = {
       send: 'Mazereti ekle',
       sending: 'Ekleniyor…',
       sent: 'Mazeret eklendi.',
+      notify: 'Ekibin Slack kanalına da yaz',
       had: (r: string) => `şu anki mazeret: “${r}”`,
       delete: 'Mazereti sil',
       errors: {
@@ -565,6 +567,7 @@ const enMessages: Messages = {
       saving: 'Saving…',
       cancel: 'Cancel',
       saved: 'Saved. The new hours apply from today.',
+      remind: 'Remind me on Slack 10 minutes before each office hour (not if I am already active or have an excuse)',
       errors: {
         step: 'Use 15-minute steps.',
         range: 'The end must be after the start.',
@@ -583,6 +586,7 @@ const enMessages: Messages = {
       send: 'Add excuse',
       sending: 'Adding…',
       sent: 'Excuse added.',
+      notify: 'Also post it in the team’s Slack channel',
       had: (r) => `current excuse: “${r}”`,
       delete: 'Delete excuse',
       errors: {

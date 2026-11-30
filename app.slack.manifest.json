@@ -13,10 +13,16 @@
       {
         "command": "/activate",
         "url": "https://activate-75469006922.europe-west1.run.app/api/slack/webhook",
-        "description": "Bugünkü ve bu haftaki aktif süreni gösterir",
-        "should_escape": false
+        "description": "Süren, ofis saatlerin, mazeret yaz (mazeret), mazeret kanalı (kanal)",
+        "should_escape": false,
+        "usage_hint": "[mazeret <metin> | kanal | yardım]"
       }
-    ]
+    ],
+    "app_home": {
+      "home_tab_enabled": false,
+      "messages_tab_enabled": true,
+      "messages_tab_read_only_enabled": true
+    }
   },
   "oauth_config": {
     "redirect_urls": [
@@ -32,7 +38,8 @@
       "bot": [
         "users:read",
         "users:read.email",
-        "commands"
+        "commands",
+        "chat:write"
       ]
     },
     "pkce_enabled": false
@@ -42,6 +49,10 @@
     "socket_mode_enabled": false,
     "is_mcp_enabled": false,
     "token_rotation_enabled": false,
-    "app_level_token_rotation_enabled": false
+    "app_level_token_rotation_enabled": false,
+    "interactivity": {
+      "is_enabled": true,
+      "request_url": "https://activate-75469006922.europe-west1.run.app/api/slack/webhook"
+    }
   }
 }

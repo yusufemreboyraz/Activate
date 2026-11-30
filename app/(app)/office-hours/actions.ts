@@ -2,7 +2,8 @@
 
 import { redirect } from 'next/navigation';
 import { DAY_MIN, parseClock, type PlanError, type WeeklyBlock } from '@/lib/officeHours';
-import { canEditPerson, createExcuses, deleteExcuse, findExcuse, savePlan, type ExcuseError, type ExcuseTarget } from '@/lib/officeHoursData';
+import { canEditPerson, createExcuses, deleteExcuse, findExcuse, savePlan, setRemind, type ExcuseError, type ExcuseTarget } from '@/lib/officeHoursData';
+import { announceExcuse, later, refreshAnnouncement } from '@/lib/slackOfficeHours';
 import { dateStringInZone } from '@/lib/time';
 import { getViewer, type Viewer } from '@/lib/viewer';
 
@@ -47,6 +48,7 @@ export async function savePlanAction(_prev: PlanState, form: FormData): Promise<
   if (!blocks) return { error: 'range' };
   const result = await savePlan({ workspaceId: w, userId: u, blocks, today: dateStringInZone(new Date()) });
   if (!result.ok) return { error: result.error, weekday: result.weekday };
+  await setRemind(u, form.get('remind') === 'on');
   redirect(back(w, u, 'saved=1'));
 }
 
@@ -72,6 +74,7 @@ export async function createExcuseAction(_prev: ExcuseState, form: FormData): Pr
     today: dateStringInZone(new Date()),
   });
   if (!result.ok) return { error: result.error };
+  if (form.get('notify') === 'on') later(() => announceExcuse(result.groupId));
   redirect(back(w, u, 'sent=1'));
 }
 
@@ -85,5 +88,6 @@ export async function deleteExcuseAction(form: FormData): Promise<void> {
   const allowed = excuse.createdBy === viewer.email || (await canEditPerson(viewer, excuse.userId, excuse.workspaceId));
   if (!allowed) return;
   await deleteExcuse(id);
+  later(() => refreshAnnouncement(excuse));
   redirect(next.startsWith('/') && !next.startsWith('//') ? next : '/office-hours');
 }

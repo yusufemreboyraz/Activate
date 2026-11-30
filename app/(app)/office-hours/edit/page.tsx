@@ -3,7 +3,7 @@ import { notFound, redirect } from 'next/navigation';
 import type { Metadata } from 'next';
 import { PlanEditor } from '@/components/office/PlanEditor';
 import { weeklyPlanOn } from '@/lib/officeHours';
-import { canEditPerson, loadPlans, viewerUserId } from '@/lib/officeHoursData';
+import { canEditPerson, getRemind, loadPlans, viewerUserId } from '@/lib/officeHoursData';
 import { getI18n } from '@/lib/locale';
 import { prisma } from '@/lib/prisma';
 import { addDays, dateStringInZone, startOfWeek } from '@/lib/time';
@@ -31,9 +31,10 @@ export default async function EditOfficeHoursPage({ searchParams }: Props) {
   if (!userId || !(await canEditPerson(viewer, userId, wsId))) notFound();
 
   const today = dateStringInZone(new Date());
-  const [plans, person] = await Promise.all([
+  const [plans, person, remind] = await Promise.all([
     loadPlans(wsId, today, today, userId),
     prisma.userStatus.findUnique({ where: { userId }, select: { name: true, realName: true } }),
+    getRemind(userId),
   ]);
   const initial = weeklyPlanOn(plans.get(userId) ?? [], today);
   const monday = startOfWeek(today);
@@ -50,7 +51,7 @@ export default async function EditOfficeHoursPage({ searchParams }: Props) {
           <h1 id="edit-title" className="h2">{isMine ? te.title : te.titleOther(name)}</h1>
         </div>
         <p className="lede">{te.desc}</p>
-        <PlanEditor initial={initial} workspaceId={wsId} userId={userId} dayNames={dayNames} cancelHref={backHref} locale={locale} />
+        <PlanEditor initial={initial} workspaceId={wsId} userId={userId} dayNames={dayNames} cancelHref={backHref} remind={remind} locale={locale} />
       </section>
     </>
   );
