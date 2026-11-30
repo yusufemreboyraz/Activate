@@ -9,6 +9,7 @@ import { isAdminEmail } from '@/auth.config';
 import { formatRange } from '@/lib/officeHours';
 import { messages } from '@/lib/i18n';
 import { slackApiFor } from '@/lib/slackApi';
+import { missingScopes } from '@/lib/reconnect';
 import { EXCUSE_ACTION, EXCUSE_CALLBACK, openExcuseModal, submitExcuseView } from '@/lib/slackOfficeHours';
 
 export const dynamic = 'force-dynamic';
@@ -106,7 +107,7 @@ export async function POST(request: Request) {
   }
   if (!teamId || !userId) return ephemeral('Slack isteği eksik geldi, tekrar dener misin?');
 
-  const workspace = await prisma.workspace.findUnique({ where: { id: teamId }, select: { status: true } });
+  const workspace = await prisma.workspace.findUnique({ where: { id: teamId }, select: { status: true, scopes: true } });
   if (!workspace || workspace.status !== 'active') {
     return ephemeral('Bu Slack workspace’i henüz Activate’e bağlı değil.');
   }
@@ -159,7 +160,14 @@ export async function POST(request: Request) {
   ].join('\n');
   const excuseButton = { type: 'button', action_id: EXCUSE_ACTION, text: { type: 'plain_text', text: 'Mazeret yaz' }, value: '' };
   const hasPlan = office.length > 0 || day.office.plan.length > 0;
-  const fine = 'Slack’te aktif göründüğün süre; 2 dakikada bir okunur, çalışma süresi değildir.';
+  let fine = 'Slack’te aktif göründüğün süre; 2 dakikada bir okunur, çalışma süresi değildir.';
+  // Still on an older install: say who can turn the Slack features on.
+  if (missingScopes(workspace.scopes).length > 0) {
+    const admins = await prisma.userStatus.findMany({ where: { workspaceId: teamId, isMember: true, isGuest: false, isSlackAdmin: true }, select: { userId: true } });
+    const who = admins.length ? admins.map((a) => `<@${a.userId}>`).join(', ') : 'bir Slack admini';
+    const link = process.env.APP_BASE_URL ? ` ${process.env.APP_BASE_URL.replace(/\/+$/, '')}/office-hours?w=${teamId}` : '';
+    fine = `Activate güncellendi: mazeret kanalı ve hatırlatmalar için bu workspace’in bir kez yeniden bağlanması gerekiyor (${who}, Activate’teki “Workspace’i yeniden bağla”${link}). ${fine}`;
+  }
 
   // A one-time sign-in link, so the dashboard opens on a phone without a
   // Slack web login. Guests and people without a synced email get none.

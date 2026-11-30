@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { signOutAction } from '@/app/actions';
 import { Avatar } from '@/components/brand/Avatar';
+import { TOUR_EVENT } from '@/components/tour/FeatureTour';
 import { messages, type Locale } from '@/lib/i18n';
 
 export function UserMenu({ name, email, image, isAdmin, locale }: { name: string; email: string; image: string | null; isAdmin: boolean; locale: Locale }) {
@@ -38,6 +39,16 @@ export function UserMenu({ name, email, image, isAdmin, locale }: { name: string
               <span aria-hidden="true">＋</span> {t.menu.connect}
             </a>
           )}
+          <button
+            type="button"
+            className="menu-item"
+            onClick={() => {
+              setOpen(false);
+              window.dispatchEvent(new Event(TOUR_EVENT));
+            }}
+          >
+            <span aria-hidden="true">✦</span> {t.tour.replay}
+          </button>
           <form action={signOutAction}>
             <button type="submit" className="menu-item"><span aria-hidden="true">←</span> {t.menu.signOut}</button>
           </form>

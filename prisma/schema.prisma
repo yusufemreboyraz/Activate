@@ -61,6 +61,9 @@ model UserStatus {
   email            String?
   // Single- or multi-channel guest: tracked, but no dashboard access.
   isGuest          Boolean   @default(false)
+  // Workspace admin or owner in Slack (users.list is_admin / is_owner). Such a
+  // member may reconnect the workspace to Activate without being an app admin.
+  isSlackAdmin     Boolean   @default(false)
   // False once the member no longer appears in users.list (left/deactivated).
   isMember         Boolean   @default(true)
   updatedAt        DateTime
@@ -173,4 +176,13 @@ model OfficeHourPrefs {
   remind Boolean @default(true) // Slack DM 10 minutes before each office hour
 
   @@map("office_hour_prefs")
+}
+
+// Per-person settings keyed by the signed-in email (one person, every workspace).
+model ViewerPrefs {
+  email     String   @id
+  tourSeen  String?  @map("tour_seen") // id of the last feature tour finished or skipped
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("viewer_prefs")
 }

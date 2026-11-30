@@ -577,3 +577,52 @@ a.hc:hover { transform: scale(1.6) rotate(8deg); z-index: 2; box-shadow: 0 0 0 2
 
 .planform-remind, .excuse-notify { display: flex; align-items: flex-start; gap: 10px; font-weight: 700; font-size: 14px; max-width: 62ch; cursor: pointer; }
 .planform-remind input, .excuse-notify input { width: 18px; height: 18px; margin-top: 1px; accent-color: var(--ink); flex: none; }
+
+/* ───────────── Reconnect notice ───────────── */
+
+.notice { display: grid; gap: 10px; padding: 14px 16px; border: var(--rule); background: var(--bg); box-shadow: var(--shadow-sm); max-width: 820px; }
+.notice.is-admin { background: var(--tone-4); box-shadow: var(--shadow); }
+.notice p { font-weight: 600; max-width: 72ch; }
+.notice-kicker { justify-self: start; padding: 2px 8px; background: var(--ink); color: var(--active); font-weight: 800 !important; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; transform: rotate(-2deg); }
+.notice-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.notice-done { font-size: 13px; font-weight: 700; }
+
+/* ───────────── Feature tour ───────────── */
+
+.tour-intro {
+  position: fixed; right: 20px; bottom: 20px; z-index: 60; width: min(360px, calc(100vw - 32px));
+  display: grid; gap: 10px; padding: 22px 18px 16px; background: var(--bg); border: var(--rule); box-shadow: 8px 8px 0 var(--ink);
+  animation: drop-in 520ms var(--ease) both;
+}
+.tour-new {
+  position: absolute; top: -13px; left: 14px; padding: 3px 10px 2px; background: var(--now); color: var(--ink); border: 2px solid var(--ink);
+  font-weight: 800; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; transform: rotate(-4deg);
+}
+.tour-intro-title, .tour-title { font-family: var(--font-display); font-weight: 800; font-size: 20px; line-height: 1.05; letter-spacing: -.04em; text-transform: uppercase; overflow-wrap: anywhere; hyphens: auto; min-width: 0; }
+.tour-card > *, .tour-intro > * { min-width: 0; }
+.tour-title:focus { outline: none; }
+.tour-intro p, .tour-card p { font-weight: 600; font-size: 14.5px; }
+.tour-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 4px; }
+
+.tour { position: fixed; inset: 0; z-index: 60; pointer-events: none; }
+.tour-spot {
+  position: fixed; border: 3px dashed var(--now); box-shadow: 0 0 0 9999px rgba(17, 17, 17, .5);
+  transition: top var(--t) var(--ease-out), left var(--t) var(--ease-out), width var(--t) var(--ease-out), height var(--t) var(--ease-out);
+}
+.tour-dim { position: fixed; inset: 0; background: rgba(17, 17, 17, .5); }
+.tour-card {
+  position: fixed; pointer-events: auto; display: grid; gap: 10px; padding: 14px 16px 12px;
+  background: var(--bg); border: var(--rule); box-shadow: 8px 8px 0 var(--ink); animation: pop-in 260ms var(--ease) both;
+}
+.tour-card.is-center { top: 50%; left: 50%; width: min(420px, calc(100vw - 32px)); transform: translate(-50%, -50%); animation: none; }
+.tour-head { display: flex; align-items: center; justify-content: space-between; }
+.tour-count { padding: 1px 8px; background: var(--active); border: 2px solid var(--ink); font-weight: 800; font-size: 12px; transform: rotate(-3deg); }
+.tour-x { width: 32px; height: 32px; font-weight: 800; font-size: 20px; line-height: 1; }
+.tour-x:hover { background: var(--ink); color: var(--bg); }
+.tour-dots { display: flex; gap: 6px; }
+.tour-dots li { width: 8px; height: 8px; border: 1.5px solid var(--ink); }
+.tour-dots li.is-on { background: var(--ink); }
+@media (max-width: 560px) {
+  .tour-card:not(.is-center) { top: auto !important; bottom: 12px !important; left: 12px !important; right: 12px; width: auto !important; }
+  .tour-intro { right: 12px; bottom: 12px; }
+}

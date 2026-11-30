@@ -106,6 +106,13 @@ describe('syncWorkspacePresence', () => {
     expect(u2.activeSessionId).toBeNull();
   });
 
+  it("remembers who is a Slack admin or owner", async () => {
+    const boss = { ...member('U7'), isAdmin: true };
+    await syncWorkspacePresence(prisma, WS, fakeSlack([member('U1'), boss], { U1: 'away', U7: 'away' }), { now: at('2026-11-25T09:00:00Z') });
+    expect((await prisma.userStatus.findUnique({ where: { userId: 'U7' } }))!.isSlackAdmin).toBe(true);
+    expect((await prisma.userStatus.findUnique({ where: { userId: 'U1' } }))!.isSlackAdmin).toBe(false);
+  });
+
   it('stores the email lowercased and the guest flag', async () => {
     const guest = { ...member('U9'), email: 'Guest@Example.com'.toLowerCase(), isGuest: true };
     await syncWorkspacePresence(prisma, WS, fakeSlack([guest], { U9: 'away' }), { now: at('2026-03-10T09:00:00Z') });

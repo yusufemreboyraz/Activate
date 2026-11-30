@@ -2,6 +2,8 @@
 
 import { redirect, unstable_rethrow } from 'next/navigation';
 import { signIn, signOut } from '@/auth';
+import { prisma } from '@/lib/prisma';
+import { getViewer } from '@/lib/viewer';
 
 export async function signInWithSlack(formData: FormData) {
   const next = String(formData.get('next') ?? '/');
@@ -20,6 +22,13 @@ export async function signInWithLink(formData: FormData) {
     unstable_rethrow(err); // signIn succeeds by throwing a redirect
     redirect('/signin?error=LinkExpired');
   }
+}
+
+// The feature tour was finished or skipped: do not offer it again by itself.
+export async function markTourSeen(tourId: string) {
+  const viewer = await getViewer();
+  if (!viewer || !/^[a-z0-9-]{1,40}$/.test(tourId)) return;
+  await prisma.viewerPrefs.upsert({ where: { email: viewer.email }, create: { email: viewer.email, tourSeen: tourId }, update: { tourSeen: tourId } });
 }
 
 export async function signOutAction() {
