@@ -11,6 +11,10 @@ const fake: SlackOfficeApi = {
     calls.push({ kind: 'openView', args });
     return { ok: true };
   },
+  async updateView(...args) {
+    calls.push({ kind: 'updateView', args });
+    return { ok: true };
+  },
   async postMessage(...args) {
     calls.push({ kind: 'postMessage', args });
     return postError ? { ok: false, error: postError } : { ok: true, ts: `ts-${calls.length}` };
@@ -71,38 +75,76 @@ afterAll(async () => {
 describe('excuseModal', () => {
   const choice = (date: string, startMin: number, endMin: number) =>
     ({ date, startMin, endMin, status: 'upcoming', base: 'upcoming', coveredMs: 0, ratio: 0, over: false, excuse: null }) as const;
+  const choices = [choice('2026-12-01', h(10), h(13)), choice('2026-12-01', h(14), h(18)), choice('2026-12-02', h(10), h(13))];
+  type View = {
+    private_metadata: string;
+    blocks: { type: string; block_id?: string; label?: { text: string }; elements?: { action_id?: string; initial_option?: { value: string } }[]; element?: { options?: unknown[]; initial_options?: { value: string }[]; initial_value?: string } }[];
+  };
+  const days = (v: View) => v.blocks.filter((b) => b.block_id?.startsWith('day_'));
+  const when = (v: View) => v.blocks.find((b) => b.block_id === 'when')!.elements![0]!.initial_option!.value;
 
-  it('groups blocks by day, preselects one, and offers the channel', () => {
-    const view = excuseModal({
-      choices: [choice('2026-12-01', h(10), h(13)), choice('2026-12-01', h(14), h(18)), choice('2026-12-02', h(10), h(13))],
-      today: '2026-11-30',
-      meta: { teamId: WS, userId: 'U1' },
-      preselect: '2026-12-01|840|1080',
-      reason: 'sınav',
-      hasChannel: true,
-    }) as { blocks: { block_id?: string; label?: { text: string }; element?: { options?: unknown[]; initial_options?: { value: string }[]; initial_value?: string } }[] };
-    const days = view.blocks.filter((b) => b.block_id?.startsWith('day_'));
-    expect(days.map((d) => d.label?.text)).toEqual(['Yarın · 1 Aralık', 'Çarşamba · 2 Aralık']);
-    expect(days[0]!.element!.options).toHaveLength(2);
-    expect(days[0]!.element!.initial_options!.map((o) => o.value)).toEqual(['2026-12-01|840|1080']);
+  it('opened from one hour, shows that day with only that hour ticked', () => {
+    const view = excuseModal({ choices, today: '2026-11-30', meta: { teamId: WS, userId: 'U1' }, preselect: '2026-12-01|840|1080', reason: 'sınav', hasChannel: true }) as View;
+    expect(when(view)).toBe('tomorrow');
+    expect(days(view).map((d) => d.label?.text)).toEqual(['Yarın · 1 Aralık']);
+    expect(days(view)[0]!.element!.options).toHaveLength(2);
+    expect(days(view)[0]!.element!.initial_options!.map((o) => o.value)).toEqual(['2026-12-01|840|1080']);
     expect(view.blocks.find((b) => b.block_id === 'reason')!.element!.initial_value).toBe('sınav');
+    expect(view.blocks.some((b) => b.block_id === 'quick')).toBe(true);
     expect(view.blocks.some((b) => b.block_id === 'notify')).toBe(true);
+    expect(JSON.parse(view.private_metadata)).toEqual({ teamId: WS, userId: 'U1', preset: 'tomorrow', from: '2026-12-01', to: '2026-12-01', rev: 0 });
   });
 
-  it('reads a submission back', () => {
-    const read = readExcuseView({
-      private_metadata: JSON.stringify({ teamId: WS, userId: 'U1' }),
+  it('opened plainly, starts on the first day with something to excuse, every hour ticked', () => {
+    const view = excuseModal({ choices, today: '2026-11-30', meta: { teamId: WS, userId: 'U1' }, hasChannel: false }) as View;
+    expect(when(view)).toBe('tomorrow');
+    expect(days(view)[0]!.element!.initial_options).toHaveLength(2);
+    expect(view.blocks.some((b) => b.block_id === 'notify')).toBe(false);
+  });
+
+  it('"7 gün" ticks every hour from today on; a date range shows date pickers', () => {
+    const week = excuseModal({ choices, today: '2026-11-30', meta: { teamId: WS, userId: 'U1', preset: 'week', rev: 3 }, hasChannel: false }) as View;
+    expect(days(week).map((d) => d.block_id)).toEqual(['day_2026-12-01_3', 'day_2026-12-02_3']);
+    expect(days(week).flatMap((d) => d.element!.initial_options!)).toHaveLength(3);
+    expect(week.blocks.some((b) => b.block_id?.startsWith('dates_'))).toBe(false);
+
+    const custom = excuseModal({ choices, today: '2026-11-30', meta: { teamId: WS, userId: 'U1', preset: 'custom', from: '2026-12-02', to: '2026-12-02', rev: 1 }, hasChannel: false }) as View;
+    expect(custom.blocks.find((b) => b.block_id === 'dates_1')!.elements!.map((e) => e.action_id)).toEqual(['excuse_from', 'excuse_to']);
+    expect(days(custom).map((d) => d.label?.text)).toEqual(['Çarşamba · 2 Aralık']);
+  });
+
+  it('says so when the range has no office hours', () => {
+    const view = excuseModal({ choices, today: '2026-11-30', meta: { teamId: WS, userId: 'U1', preset: 'today' }, hasChannel: false }) as View;
+    expect(days(view)).toHaveLength(0);
+    expect(JSON.stringify(view.blocks)).toContain('Bu tarihlerde mazeret yazılacak ofis saatin yok.');
+  });
+
+  it('shows how an excused hour is going, not "mazeretli", with its excuse beside it', () => {
+    const excused = { ...choice('2026-11-30', h(10), h(13)), status: 'excused', base: 'partial', over: true, ratio: 0.5, excuse: { id: 'e', groupId: 'g', date: '2026-11-30', startMin: h(10), endMin: h(13), reason: 'sınav', createdBy: 'x' } } as const;
+    const view = excuseModal({ choices: [excused], today: '2026-11-30', meta: { teamId: WS, userId: 'U1' }, hasChannel: false });
+    const text = JSON.stringify(view);
+    expect(text).toContain('10:00–13:00 · kısmen · şu anki mazeret: “sınav”');
+    expect(text).not.toContain('mazeretli');
+  });
+
+  it('reads a submission back; your own words win over a quick reason', () => {
+    const state = (reason: string | null, quick: string | null) => ({
+      private_metadata: JSON.stringify({ teamId: WS, userId: 'U1', preset: 'week', from: '2026-11-30', to: '2026-12-07', rev: 2 }),
       state: {
         values: {
-          day_2026_12_01: { pick: { selected_options: [{ value: '2026-12-01|600|780' }, { value: '2026-12-01|840|1080' }] } },
-          reason: { reason: { value: 'sınav' } },
+          'day_2026-12-01_2': { pick: { selected_options: [{ value: '2026-12-01|600|780' }, { value: '2026-12-01|840|1080' }] } },
+          quick: { quick: { selected_option: quick ? { value: quick } : null } },
+          reason: { reason: { value: reason } },
           notify: { notify: { selected_options: [{ value: 'yes' }] } },
         },
       },
     });
-    expect(read.meta).toEqual({ teamId: WS, userId: 'U1' });
+    const read = readExcuseView(state('  ', 'Hastayım'));
+    expect(read.meta).toEqual({ teamId: WS, userId: 'U1', preset: 'week', from: '2026-11-30', to: '2026-12-07', rev: 2 });
     expect(read.targets).toHaveLength(2);
-    expect(read).toMatchObject({ reason: 'sınav', notify: true });
+    expect(read).toMatchObject({ reason: 'Hastayım', notify: true });
+    expect(readExcuseView(state('Doktordayım', 'Hastayım')).reason).toBe('Doktordayım');
+    expect(readExcuseView(state(null, null)).reason).toBe('');
   });
 });
 
@@ -151,7 +193,7 @@ describe('Slack: /activate mazeret and the modal', () => {
         private_metadata: JSON.stringify({ teamId: WS, userId: 'U1' }),
         state: {
           values: {
-            [`day_${day}`]: { pick: { selected_options: [{ value: `${day}|600|780` }, { value: `${day}|840|1080` }] } },
+            [`day_${day}_0`]: { pick: { selected_options: [{ value: `${day}|600|780` }, { value: `${day}|840|1080` }] } },
             reason: { reason: { value: 'doktor randevusu' } },
             notify: { notify: { selected_options: [{ value: 'yes' }] } },
           },
@@ -209,6 +251,95 @@ describe('Slack: /activate mazeret and the modal', () => {
     expect(res.status).toBe(200);
     const open = calls.find((c) => c.kind === 'openView')!;
     expect(open.args[0]).toBe('TRIG2');
+  });
+});
+
+describe('Slack: picking dates in the open modal', () => {
+  const modalAction = (userId: string, action: Record<string, unknown>, values: Record<string, unknown> = {}) => ({
+    type: 'block_actions',
+    user: { id: userId, team_id: WS },
+    team: { id: WS },
+    actions: [action],
+    view: {
+      id: 'V1',
+      hash: 'H1',
+      callback_id: 'office_excuse',
+      private_metadata: JSON.stringify({ teamId: WS, userId: 'U1', preset: 'today', from: dateStringInZone(new Date()), to: dateStringInZone(new Date()), rev: 0 }),
+      state: { values },
+    },
+  });
+
+  it('redraws the modal for "7 gün", ticking every hour and keeping what was written', async () => {
+    await planAllDay('U1');
+    const payload = modalAction('U1', { action_id: 'excuse_when', selected_option: { value: 'week' } }, { reason: { reason: { value: 'tatil' } } });
+    const res = await call(form({ payload: JSON.stringify(payload) }));
+    expect(res.status).toBe(200);
+    await vi.waitFor(() => expect(calls.some((c) => c.kind === 'updateView')).toBe(true));
+    const update = calls.find((c) => c.kind === 'updateView')!;
+    expect(update.args.slice(0, 2)).toEqual(['V1', 'H1']);
+    const view = update.args[2] as { private_metadata: string; blocks: { block_id?: string; element?: { initial_options?: unknown[]; initial_value?: string } }[] };
+    const meta = JSON.parse(view.private_metadata);
+    expect(meta).toMatchObject({ preset: 'week', rev: 1 });
+    const dayBlocks = view.blocks.filter((b) => b.block_id?.startsWith('day_'));
+    // Today (its all-day hour is under way, not done) through 7 days ahead.
+    expect(dayBlocks.length).toBe(8);
+    expect(dayBlocks.every((b) => b.block_id!.endsWith('_1') && b.element!.initial_options!.length === 1)).toBe(true);
+    expect(view.blocks.find((b) => b.block_id === 'reason')!.element!.initial_value).toBe('tatil');
+  });
+
+  it('moves the range with the date pickers', async () => {
+    await planAllDay('U1');
+    const { addDays } = await import('./time');
+    const day = addDays(dateStringInZone(new Date()), 3);
+    await call(form({ payload: JSON.stringify(modalAction('U1', { action_id: 'excuse_from', selected_date: day })) }));
+    await vi.waitFor(() => expect(calls.some((c) => c.kind === 'updateView')).toBe(true));
+    const view = calls.find((c) => c.kind === 'updateView')!.args[2] as { private_metadata: string; blocks: { block_id?: string }[] };
+    // The start moved past the old end, so the end follows it.
+    expect(JSON.parse(view.private_metadata)).toMatchObject({ preset: 'custom', from: day, to: day });
+    expect(view.blocks.filter((b) => b.block_id?.startsWith('day_')).map((b) => b.block_id)).toEqual([`day_${day}_1`]);
+    expect(view.blocks.some((b) => b.block_id === 'dates_1')).toBe(true);
+  });
+
+  it('ignores a modal that belongs to someone else', async () => {
+    await planAllDay('U1');
+    await call(form({ payload: JSON.stringify(modalAction('U9', { action_id: 'excuse_when', selected_option: { value: 'week' } })) }));
+    await new Promise((r) => setTimeout(r, 200));
+    expect(calls.some((c) => c.kind === 'updateView')).toBe(false);
+  });
+
+  it('saves a quick reason on its own', async () => {
+    await planAllDay('U1');
+    const { addDays } = await import('./time');
+    const day = addDays(dateStringInZone(new Date()), 1);
+    const payload = {
+      type: 'view_submission',
+      user: { id: 'U1', team_id: WS },
+      team: { id: WS },
+      view: {
+        callback_id: 'office_excuse',
+        private_metadata: JSON.stringify({ teamId: WS, userId: 'U1' }),
+        state: { values: { [`day_${day}_0`]: { pick: { selected_options: [{ value: `${day}|0|1440` }] } }, quick: { quick: { selected_option: { value: 'İzinliyim' } } }, reason: { reason: { value: null } } } },
+      },
+    };
+    const json = await (await call(form({ payload: JSON.stringify(payload) }))).json();
+    expect(json.response_action).toBe('update');
+    expect((await prisma.officeHourExcuse.findFirst({ where: { userId: 'U1', date: day } }))?.reason).toBe('İzinliyim');
+  });
+
+  it('asks for a reason when neither a quick one nor your own words were given', async () => {
+    await planAllDay('U1');
+    const { addDays } = await import('./time');
+    const day = addDays(dateStringInZone(new Date()), 1);
+    const payload = {
+      type: 'view_submission',
+      user: { id: 'U1', team_id: WS },
+      team: { id: WS },
+      view: { callback_id: 'office_excuse', private_metadata: JSON.stringify({ teamId: WS, userId: 'U1' }), state: { values: { [`day_${day}_0`]: { pick: { selected_options: [{ value: `${day}|0|1440` }] } } } } },
+    };
+    const json = await (await call(form({ payload: JSON.stringify(payload) }))).json();
+    expect(json.response_action).toBe('errors');
+    expect(json.errors.reason).toBeTruthy();
+    expect(await prisma.officeHourExcuse.count()).toBe(0);
   });
 });
 

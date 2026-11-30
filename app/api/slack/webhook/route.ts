@@ -10,7 +10,7 @@ import { formatRange } from '@/lib/officeHours';
 import { messages } from '@/lib/i18n';
 import { slackApiFor } from '@/lib/slackApi';
 import { missingScopes } from '@/lib/reconnect';
-import { EXCUSE_ACTION, EXCUSE_CALLBACK, openExcuseModal, submitExcuseView } from '@/lib/slackOfficeHours';
+import { EXCUSE_ACTION, EXCUSE_CALLBACK, EXCUSE_RANGE_ACTIONS, later, openExcuseModal, refreshExcuseView, submitExcuseView } from '@/lib/slackOfficeHours';
 
 export const dynamic = 'force-dynamic';
 
@@ -36,15 +36,24 @@ interface InteractionPayload {
   trigger_id?: string;
   user?: { id?: string; team_id?: string };
   team?: { id?: string };
-  actions?: { action_id?: string; value?: string }[];
-  view?: { callback_id?: string; private_metadata?: string; state?: { values?: never } };
+  actions?: { action_id?: string; value?: string; selected_option?: { value?: string } | null; selected_date?: string | null }[];
+  view?: { id?: string; hash?: string; callback_id?: string; private_metadata?: string; state?: { values?: never } };
 }
 
 // Buttons and modals (Slack "interactivity"): the "Mazeret yaz" button opens
-// the excuse modal; submitting the modal saves the excuse.
+// the excuse modal, picking a date range redraws it, and submitting it saves
+// the excuse.
 async function interaction(payload: InteractionPayload): Promise<Response> {
   if (payload.type === 'view_submission' && payload.view?.callback_id === EXCUSE_CALLBACK) {
     return NextResponse.json(await submitExcuseView(payload));
+  }
+  if (payload.type === 'block_actions' && payload.view?.callback_id === EXCUSE_CALLBACK && payload.actions?.some((a) => EXCUSE_RANGE_ACTIONS.includes(a.action_id ?? ''))) {
+    // A new date range in the open modal: answer at once, redraw it after.
+    later(async () => {
+      const error = await refreshExcuseView(payload);
+      if (error) console.error(`excuse modal update failed: ${error}`);
+    });
+    return empty();
   }
   if (payload.type === 'block_actions') {
     const action = payload.actions?.find((a) => a.action_id === EXCUSE_ACTION);
