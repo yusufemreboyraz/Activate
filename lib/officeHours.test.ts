@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  clampRange,
+  copyDay,
+  DAY_GROUPS,
+  excuseWindow,
+  inDateRange,
   judgeBlock,
   officeDay,
   offPlanMs,
@@ -73,6 +78,17 @@ describe('judgeBlock', () => {
     expect(judgeBlock(b, [block(h(14), h(18))], Infinity, e).status).toBe('done');
     expect(judgeBlock(b, [], -Infinity, e).status).toBe('excused');
   });
+
+  it('keeps the status it would have without the excuse', () => {
+    const e = excuse('2026-11-30', h(14), h(18));
+    expect(judgeBlock(b, [], -Infinity, e).base).toBe('upcoming');
+    expect(judgeBlock(b, [block(h(14), h(15))], h(16), e).base).toBe('live');
+    expect(judgeBlock(b, [], Infinity, e).base).toBe('missed');
+    expect(judgeBlock(b, [block(h(14), h(15))], Infinity, e).base).toBe('partial');
+    expect(judgeBlock(b, [block(h(14), h(18))], Infinity, e).base).toBe('done');
+    // Without an excuse the two agree.
+    expect(judgeBlock(b, [block(h(14), h(15))], Infinity, null)).toMatchObject({ status: 'partial', base: 'partial' });
+  });
 });
 
 describe('offPlanMs', () => {
@@ -145,5 +161,56 @@ describe('parseClock', () => {
     expect(parseClock('24:00')).toBe(1440);
     expect(parseClock('25:00')).toBeNull();
     expect(parseClock('abc')).toBeNull();
+  });
+});
+
+describe('copyDay', () => {
+  const week = { 1: ['a', 'b'], 2: [], 3: ['c'], 4: [], 5: [], 6: ['x'], 7: [] } as Record<number, string[]>;
+  const clone = (r: string) => `${r}'`;
+
+  it('puts a fresh copy of the source day on every target day', () => {
+    const next = copyDay(week, 1, [3, 6, 7], clone);
+    expect(next[3]).toEqual(["a'", "b'"]);
+    expect(next[6]).toEqual(["a'", "b'"]);
+    expect(next[7]).toEqual(["a'", "b'"]);
+    expect(next[2]).toEqual([]);
+  });
+
+  it('leaves the source day and the original week untouched', () => {
+    const next = copyDay(week, 1, [1, 2], clone);
+    expect(next[1]).toBe(week[1]);
+    expect(week[2]).toEqual([]);
+    expect(next[2]).toEqual(["a'", "b'"]);
+  });
+
+  it('copies an empty day as an empty day and ignores days outside 1..7', () => {
+    const next = copyDay(week, 2, [3, 0, 8], clone);
+    expect(next[3]).toEqual([]);
+    expect(Object.keys(next).sort()).toEqual(['1', '2', '3', '4', '5', '6', '7']);
+  });
+
+  it('has shortcuts for weekdays, the weekend and every day', () => {
+    expect(DAY_GROUPS.weekdays).toEqual([1, 2, 3, 4, 5]);
+    expect(DAY_GROUPS.weekend).toEqual([6, 7]);
+    expect(DAY_GROUPS.all).toHaveLength(7);
+  });
+});
+
+describe('excuse date range', () => {
+  const window = excuseWindow('2026-12-02'); // 1 Dec .. 9 Dec
+
+  it('keeps a range inside the window', () => {
+    expect(clampRange('2026-12-03', '2026-12-05', window)).toEqual({ from: '2026-12-03', to: '2026-12-05' });
+    expect(clampRange('2026-11-20', '2026-12-30', window)).toEqual({ from: '2026-12-01', to: '2026-12-09' });
+  });
+
+  it('swaps a range entered backwards', () => {
+    expect(clampRange('2026-12-06', '2026-12-04', window)).toEqual({ from: '2026-12-04', to: '2026-12-06' });
+  });
+
+  it('picks the items on the days in range, ends included', () => {
+    const items = [{ date: '2026-12-01' }, { date: '2026-12-03' }, { date: '2026-12-03' }, { date: '2026-12-05' }, { date: '2026-12-06' }];
+    expect(inDateRange(items, '2026-12-03', '2026-12-05')).toEqual([items[1], items[2], items[3]]);
+    expect(inDateRange(items, '2026-12-04', '2026-12-04')).toEqual([]);
   });
 });

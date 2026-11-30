@@ -74,6 +74,7 @@ body::before {
 .btn:active { transform: translate(3px, 3px); box-shadow: 0 0 0 var(--ink); }
 .btn-ghost { background: var(--bg); color: var(--ink); }
 .btn-pop { background: var(--active); color: var(--active-ink); }
+.btn:disabled { opacity: .45; cursor: not-allowed; transform: none; box-shadow: var(--shadow-sm); }
 
 /* ───────────── Workspace switcher ───────────── */
 
@@ -239,7 +240,7 @@ body::before {
 .person-link:active { transform: translate(2px, 2px); box-shadow: 2px 2px 0 var(--ink); }
 .person-link:focus-visible { outline-offset: 5px; }
 .person.is-away .person-link, .person.is-unknown .person-link { background: var(--bg); }
-.person-go { position: absolute; right: 14px; bottom: 36px; font-weight: 800; font-size: 20px; line-height: 1; transition: transform var(--t) var(--ease); }
+.person-go { grid-area: since; justify-self: end; align-self: center; font-weight: 800; font-size: 20px; line-height: 1; transition: transform var(--t) var(--ease); }
 .person-link:hover .person-go { transform: translateX(5px); }
 .person .avatar { grid-area: av; }
 .person-name { grid-area: name; align-self: center; font-weight: 800; font-size: 16px; line-height: 1.15; padding-right: 64px; }
@@ -250,15 +251,44 @@ body::before {
 
 /* ───────────── Day strip ───────────── */
 
-.strip { display: block; width: 100%; }
-.strip-svg { width: 100%; height: 16px; overflow: visible; }
-.timeline .strip-svg { height: 72px; }
-.strip-svg .frame { fill: var(--bg); stroke: var(--ink); stroke-width: 2; }
-.strip-svg .tick { stroke: var(--ink); stroke-width: 1; opacity: .3; }
-.strip-svg .blk { fill: var(--ink); }
-.strip-svg .blk.open { fill: var(--ink); }
-.strip-svg .nowline { stroke: var(--now); stroke-width: 3; }
-.strip-svg .lbl { fill: var(--ink-2); font: 700 10px var(--font-text); letter-spacing: .04em; }
+/*
+  Two lanes over an hour scale (components/brand/DayStrip.tsx):
+  [tag] [plan track]   office hours, coloured by how each went
+  [tag] [active track] Slack activity, ink blocks
+  [   ] [hour axis]    hour labels and the "şimdi" sticker
+  The now line is one column laid over both tracks.
+*/
+.strip { --lane-plan: 9px; --lane-act: 16px; --tag: 10px; display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: center; gap: 4px 8px; width: 100%; position: relative; }
+.strip-tag { font-size: var(--tag); font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); line-height: 1; }
+.strip-track { position: relative; display: block; }
+.strip-track.is-plan { height: var(--lane-plan); }
+.strip-track.is-act { height: var(--lane-act); background: var(--bg); border: 2px solid var(--ink); }
+.strip-blk { position: absolute; top: 2px; bottom: 2px; background: var(--ink); }
+.strip-plan { position: absolute; top: 0; bottom: 0; border: 1.5px solid var(--ink); background: var(--bg); }
+.strip-plan.is-done { background: var(--active); }
+.strip-plan.is-partial { background: var(--tone-4); }
+.strip-plan.is-missed { background: var(--danger); }
+.strip-plan.is-live { background: var(--now); }
+.strip-plan.is-upcoming { border-style: dashed; background: color-mix(in srgb, var(--active) 35%, var(--bg)); }
+.strip-axis { position: relative; display: block; height: 14px; }
+.strip-hour, .strip-nowtag { position: absolute; top: 0; transform: translateX(-50%); font-size: 10px; font-weight: 800; line-height: 14px; color: var(--ink-2); white-space: nowrap; }
+.strip-hour.is-first, .strip-nowtag.is-first { transform: none; }
+.strip-hour.is-last, .strip-nowtag.is-last { transform: translateX(-100%); }
+.strip-nowtag { padding: 0 4px; background: var(--now); color: var(--ink); letter-spacing: .04em; }
+.strip-tag { grid-column: 1; }
+.strip-track, .strip-axis, .strip-nowcol { grid-column: 2; }
+.strip-nowcol { position: relative; align-self: stretch; pointer-events: none; }
+.strip-nowline { position: absolute; top: -3px; bottom: -3px; width: 3px; margin-left: -1.5px; background: var(--now); }
+.strip-large { --lane-plan: 14px; --lane-act: 36px; --tag: 11px; gap: 6px 12px; }
+.strip-large .strip-axis { height: 16px; }
+.strip-large .strip-hour, .strip-large .strip-nowtag { font-size: 12px; line-height: 16px; }
+
+/* Above the team cards: what the strip's marks mean, said once. */
+.striplegend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-bottom: 14px; font-size: 13px; font-weight: 700; }
+.striplegend li { display: inline-flex; align-items: center; gap: 6px; }
+.striplegend-plan { width: 22px; height: 9px; border: 1.5px dashed var(--ink); background: color-mix(in srgb, var(--active) 35%, var(--bg)); }
+.striplegend-act { width: 22px; height: 12px; background: var(--ink); }
+.striplegend-now { width: 3px; height: 16px; background: var(--now); }
 
 /* ───────────── Honesty note ───────────── */
 
@@ -313,7 +343,6 @@ body::before {
 .stat.is-main { background: var(--active); }
 
 .timeline { display: grid; gap: 10px; }
-.timeline .strip-svg .lbl { font-size: 11px; }
 
 .sessions { display: grid; gap: 10px; }
 .sessions li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 10px 14px; border: var(--rule); background: var(--bg); animation: drop-in 420ms var(--ease) both; animation-delay: calc(var(--i, 0) * 40ms); }
@@ -384,7 +413,6 @@ a.hc:hover { transform: scale(1.6) rotate(8deg); z-index: 2; box-shadow: 0 0 0 2
 .alert.is-error { background: color-mix(in srgb, var(--danger) 16%, var(--bg)); }
 
 
-.strip-hours { display: flex; justify-content: space-between; margin-top: 6px; font-size: 11px; font-weight: 800; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 
 /* First paint of the big number: it stamps in. */
 .hero-num { animation: hero-in 760ms var(--ease) both; }
@@ -458,6 +486,14 @@ a.hc:hover { transform: scale(1.6) rotate(8deg); z-index: 2; box-shadow: 0 0 0 2
 .oh-st.is-missed { background: var(--danger); color: var(--bg); transform: rotate(2deg); }
 .oh-st.is-excused { background: var(--bg-2); color: var(--ink); border-style: dashed; }
 .oh-st.is-upcoming { background: transparent; color: var(--ink-2); border-style: dashed; }
+/* An hour still to come prints as the plan: a dashed box around the time, no sticker. */
+.oh-item.is-upcoming .oh-time { padding: 1px 6px; border: 1.5px dashed var(--ink); color: var(--ink-2); }
+/* Your own hours open the excuse dialog. */
+.oh-btn { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; padding: 3px 6px; margin: -3px -6px; font: inherit; color: inherit; text-align: left; cursor: pointer; border: 1.5px solid transparent; }
+.oh-btn:hover { border-color: var(--ink); background: var(--bg); box-shadow: var(--shadow-sm); }
+.oh-btn-cue { font-size: 12px; opacity: .35; transition: opacity var(--t-fast); }
+.oh-btn:hover .oh-btn-cue, .oh-btn:focus-visible .oh-btn-cue { opacity: 1; }
+@media (hover: none) { .oh-btn-cue { opacity: .7; } }
 .oh-why { font-style: italic; font-weight: 600; color: var(--ink-2); max-width: 32ch; overflow-wrap: anywhere; }
 .oh-off { font-size: 12px; font-weight: 700; color: var(--ink-2); }
 
@@ -467,7 +503,6 @@ a.hc:hover { transform: scale(1.6) rotate(8deg); z-index: 2; box-shadow: 0 0 0 2
 .person.is-away .oh-why { color: var(--ink-2); }
 
 /* Plan behind the activity: dashed lime boxes. */
-.strip-svg .plan { fill: color-mix(in srgb, var(--active) 45%, transparent); stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 4 3; }
 .week .col { position: relative; }
 .week .planmark { position: absolute; left: 0; right: 0; bottom: var(--h); border-top: 3px dashed var(--now); }
 
@@ -480,17 +515,13 @@ a.hc:hover { transform: scale(1.6) rotate(8deg); z-index: 2; box-shadow: 0 0 0 2
 .ohday-name:hover { text-decoration: underline; text-underline-offset: 3px; }
 .ohday-body { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 .excuse-del { display: inline; }
-.ohme-actions { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px; }
-.excuse { flex: none; }
-.excuse[open] { flex-basis: 100%; }
-.excuse > summary { list-style: none; cursor: pointer; width: max-content; }
-.excuse > summary::-webkit-details-marker { display: none; }
-.excuse[open] > summary { margin-bottom: 14px; }
-.excuse-panel { display: grid; gap: 12px; padding: 16px; border: var(--rule); background: var(--bg); box-shadow: var(--shadow); max-width: 640px; }
+.ohme-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.ohme-hint { flex-basis: 100%; font-size: 13px; font-weight: 700; color: var(--ink-2); }
 .excuseform { display: grid; gap: 14px; }
 .excuse-pick { display: grid; gap: 10px; border: 0; padding: 0; margin: 0; }
 .excuse-pick legend { font-weight: 800; font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-2); margin-bottom: 6px; }
-.excuse-day { display: grid; gap: 4px; }
+.excuse-day { display: grid; gap: 6px; }
+.excuse-day-opts { display: flex; flex-wrap: wrap; gap: 6px; }
 .excuse-day-name { font-size: 13px; }
 .excuse-opt { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 8px 10px; border: 1.5px solid var(--ink); cursor: pointer; font-weight: 700; }
 .excuse-opt:has(input:checked) { background: var(--active); }
@@ -516,26 +547,30 @@ a.hc:hover { transform: scale(1.6) rotate(8deg); z-index: 2; box-shadow: 0 0 0 2
 .ohgrid-name a { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ohgrid-name a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .ohgrid-edit { margin-left: auto; font-size: 14px; padding: 0 4px; }
-.ohgrid-cell { display: flex; flex-direction: column; gap: 3px; justify-content: center; padding: 6px 4px; border-left: 1.5px solid color-mix(in srgb, var(--ink) 25%, transparent); min-height: 44px; }
+.ohgrid-cell { display: flex; border-left: 1.5px solid color-mix(in srgb, var(--ink) 25%, transparent); min-height: 44px; }
 .ohgrid-cell.is-today { background: color-mix(in srgb, var(--now) 14%, transparent); }
-.ohgrid-cell:hover { background: color-mix(in srgb, var(--active) 35%, transparent); }
+.ohgrid-open { flex: 1; display: flex; flex-direction: column; gap: 3px; justify-content: center; padding: 6px 4px; min-width: 0; cursor: pointer; }
+.ohgrid-open:hover { background: color-mix(in srgb, var(--active) 35%, transparent); }
 .ohgrid-sum { display: grid; place-items: center; padding: 6px; font-weight: 800; font-size: 13px; border-left: var(--rule); }
 .ohgrid-row.is-noplan .ohgrid-sum { font-size: 11px; font-weight: 700; color: var(--ink-2); }
 .ohgrid-row:not(.ohgrid-head) { animation: drop-in 420ms var(--ease) both; animation-delay: calc(var(--i, 0) * 40ms); }
-.ohm { display: block; padding: 2px 4px; border: 1.5px solid var(--ink); font-size: 11px; font-weight: 800; text-align: center; white-space: nowrap; overflow: hidden; }
+.ohm { display: flex; align-items: center; justify-content: center; gap: 4px; padding: 2px 4px; border: 1.5px solid var(--ink); font-size: 11px; font-weight: 800; white-space: nowrap; overflow: hidden; }
+.ohm-m { font-size: 11px; line-height: 1; font-family: var(--font-text), "Apple Symbols", "Segoe UI Symbol", sans-serif; }
 .ohm.is-done { background: var(--active); }
 .ohm.is-live { background: var(--now); }
 .ohm.is-partial { background: var(--tone-4); }
 .ohm.is-missed { background: var(--danger); color: var(--bg); }
-.ohm.is-excused { background: var(--bg-2); border-style: dashed; }
+.ohm.is-excused { background: repeating-linear-gradient(135deg, var(--bg-2) 0 3px, var(--bg) 3px 6px); border-style: dashed; }
+.ohm.is-excused .ohm-m { font-size: 13px; }
 .ohm.is-upcoming { border-style: dashed; color: var(--ink-2); }
 @media (max-width: 760px) {
   .ohgrid-row { grid-template-columns: repeat(7, minmax(0, 1fr)) 6ch; }
   .ohgrid-name { grid-column: 1 / -1; border-bottom: 1.5px solid color-mix(in srgb, var(--ink) 25%, transparent); }
   .ohgrid-head .ohgrid-name { display: none; }
   .ohgrid-cell { padding: 4px 2px; }
-  .ohm { font-size: 0; height: 14px; padding: 0; }
+  .ohm { font-size: 0; height: 16px; padding: 0; }
   .ohm .ohm-t { display: none; }
+  .ohm .ohm-m { font-size: 10px; }
 }
 
 .how { max-width: 72ch; }
@@ -555,7 +590,7 @@ a.hc:hover { transform: scale(1.6) rotate(8deg); z-index: 2; box-shadow: 0 0 0 2
 .planform-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .planform-total { margin-left: auto; font-family: var(--font-display); font-weight: 800; font-size: 22px; letter-spacing: -.03em; text-transform: uppercase; }
 .plandays { display: grid; border: var(--rule); background: var(--bg); box-shadow: var(--shadow); }
-.planday { display: grid; grid-template-columns: 200px 1fr; gap: 10px 18px; align-items: start; padding: 12px 14px; border-bottom: var(--rule); }
+.planday { display: grid; grid-template-columns: 200px 1fr auto; gap: 10px 18px; align-items: start; padding: 12px 14px; border-bottom: var(--rule); }
 .planday:last-child { border-bottom: 0; }
 .planday.is-bad { background: color-mix(in srgb, var(--danger) 18%, transparent); }
 .planday-name { font-family: var(--font-display); font-weight: 800; font-size: 16px; overflow-wrap: anywhere; letter-spacing: -.03em; text-transform: uppercase; padding-top: 8px; }
@@ -569,8 +604,24 @@ a.hc:hover { transform: scale(1.6) rotate(8deg); z-index: 2; box-shadow: 0 0 0 2
 .planday-add { padding: 8px 10px; min-height: 40px; border: 1.5px dashed var(--ink); font-weight: 800; font-size: 13px; }
 .planday-add:hover { background: var(--active); border-style: solid; }
 .planform-actions { display: flex; flex-wrap: wrap; gap: 12px; }
+/* Per-day "copy to" button and its panel. */
+.planday-copy { align-self: start; min-height: 40px; padding: 8px 10px; border: 1.5px solid var(--ink); background: var(--bg); font-weight: 800; font-size: 13px; white-space: nowrap; }
+.planday-copy:hover, .planday-copy.is-open { background: var(--ink); color: var(--bg); }
+.copypanel { grid-column: 1 / -1; display: grid; gap: 12px; padding: 14px; border: var(--rule); background: var(--bg); box-shadow: var(--shadow); animation: drop-in 240ms var(--ease) both; }
+.copypanel-title { font-weight: 800; font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-2); }
+.copypanel-groups { display: flex; flex-wrap: wrap; gap: 8px; }
+.copypanel-days { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 6px; }
+.copypanel-day { display: grid; grid-template-columns: auto 1fr; grid-template-areas: "box name" "box now"; align-items: center; gap: 0 10px; padding: 8px 10px; border: 1.5px solid var(--ink); cursor: pointer; }
+.copypanel-day input { grid-area: box; width: 18px; height: 18px; accent-color: var(--ink); }
+.copypanel-day:has(input:checked) { background: var(--active); }
+.copypanel-day.is-source, .copypanel-day.is-source:has(input:checked) { cursor: default; border-style: dashed; background: transparent; }
+.copypanel-name { grid-area: name; font-weight: 800; font-size: 14px; }
+.copypanel-now { grid-area: now; font-size: 12px; font-weight: 600; color: var(--ink-2); }
+.copypanel-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.planform-note { font-weight: 700; font-size: 14px; }
 @media (max-width: 560px) {
   .planday { grid-template-columns: 1fr; }
+  .planday-copy { justify-self: start; }
   .planday-name { padding-top: 0; }
   .planform-total { margin-left: 0; flex-basis: 100%; }
 }
@@ -625,4 +676,68 @@ a.hc:hover { transform: scale(1.6) rotate(8deg); z-index: 2; box-shadow: 0 0 0 2
 @media (max-width: 560px) {
   .tour-card:not(.is-center) { top: auto !important; bottom: 12px !important; left: 12px !important; right: 12px; width: auto !important; }
   .tour-intro { right: 12px; bottom: 12px; }
+}
+
+/* ───────────── Chips (quick picks) ───────────── */
+
+.chip { min-height: 36px; padding: 6px 12px; border: 1.5px solid var(--ink); background: var(--bg); font-weight: 800; font-size: 13px; cursor: pointer; }
+.chip:hover { box-shadow: var(--shadow-sm); transform: translate(-1px, -1px); }
+.chip.is-on { background: var(--ink); color: var(--bg); }
+
+/* ───────────── Team grid: legend and a day's detail ───────────── */
+
+.ohlegend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-bottom: 12px; font-size: 13px; font-weight: 700; }
+.ohlegend li { display: inline-flex; align-items: center; gap: 6px; }
+.ohlegend .ohm { width: 26px; height: 18px; padding: 0; }
+
+.ohpop {
+  margin: auto; width: min(420px, calc(100vw - 32px)); padding: 16px; gap: 12px;
+  background: var(--bg); color: var(--ink); border: var(--rule); box-shadow: 8px 8px 0 var(--ink);
+}
+.ohpop:popover-open { display: grid; }
+.ohpop::backdrop { background: color-mix(in srgb, var(--ink) 35%, transparent); }
+.ohpop-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.ohpop-who { display: grid; gap: 2px; }
+.ohpop-who b { font-family: var(--font-display); font-size: 20px; letter-spacing: -.03em; }
+.ohpop-who span { font-size: 13px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-2); }
+.ohpop .oh { display: grid; gap: 8px; }
+.ohpop .oh-item { font-size: 14px; }
+.ohpop .oh-why { max-width: none; }
+.ohpop-link { justify-self: start; font-weight: 800; text-decoration: underline; text-underline-offset: 3px; }
+
+/* ───────────── Excuse dialog ───────────── */
+
+.xdialog {
+  margin: auto; width: min(620px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 0;
+  background: var(--bg); color: var(--ink); border: var(--rule); box-shadow: 8px 8px 0 var(--ink); overflow: auto;
+}
+.xdialog::backdrop { background: color-mix(in srgb, var(--ink) 40%, transparent); }
+.xdialog[open] { animation: drop-in 320ms var(--ease) both; }
+.xdialog-body { display: grid; gap: 16px; padding: 18px; }
+.xdialog-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.xdialog-title { font-family: var(--font-display); font-weight: 800; font-size: 26px; letter-spacing: -.04em; text-transform: uppercase; line-height: 1; }
+.xdialog-x { width: 36px; height: 36px; flex: none; border: 1.5px solid var(--ink); font-weight: 800; font-size: 20px; line-height: 1; background: var(--bg); }
+.xdialog-x:hover { background: var(--ink); color: var(--bg); }
+.xdialog-current { display: grid; gap: 8px; padding: 12px; border: 1.5px dashed var(--ink); background: var(--bg-2); }
+.xdialog-current p { font-size: 13px; }
+.xdialog-current q { font-weight: 700; font-style: italic; }
+.xdialog-current .btn { justify-self: start; min-height: 36px; padding: 6px 12px; font-size: 13px; }
+.xdialog-when, .xdialog-why { display: grid; gap: 10px; border: 0; padding: 0; margin: 0; min-width: 0; }
+.xdialog-when legend, .xdialog-why legend { font-weight: 800; font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-2); margin-bottom: 8px; }
+.xdialog-presets, .xdialog-quick { display: flex; flex-wrap: wrap; gap: 8px; }
+.xdialog-dates { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 10px; }
+.xdialog-dates label { display: grid; gap: 4px; font-size: 12px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); }
+.xdialog-dates input { font: 700 15px var(--font-num); padding: 6px 8px; min-height: 40px; border: 1.5px solid var(--ink); background: var(--bg); color: var(--ink); }
+.xdialog-dates > span { padding-bottom: 10px; font-weight: 800; }
+.xdialog-hint { flex-basis: 100%; font-size: 12px; font-weight: 600; color: var(--ink-2); }
+.xdialog-will { font-weight: 800; }
+.xdialog-will.is-none { color: var(--ink-2); font-weight: 700; }
+.xdialog-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+@media (max-width: 560px) {
+  .xdialog { width: 100vw; max-width: 100vw; margin: auto 0 0; max-height: 92dvh; box-shadow: none; border-width: var(--rule-w) 0 0; }
+  .xdialog-body { padding: 16px max(16px, env(safe-area-inset-left, 0px)) calc(16px + env(safe-area-inset-bottom, 0px)); }
+  .xdialog-title { font-size: 22px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .xdialog[open], .copypanel { animation: none; }
 }

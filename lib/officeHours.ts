@@ -48,9 +48,14 @@ export interface ExcuseView {
   createdBy: string;
 }
 
+// What a block is without its excuse: what the list prints next to the excuse text.
+export type BaseStatus = Exclude<BlockStatus, 'excused'>;
+
 export interface BlockDay extends TimeRange {
   date: string;
   status: BlockStatus;
+  // The status the block would have with no excuse. Equal to `status` unless excused.
+  base: BaseStatus;
   coveredMs: number;
   // Share of the block that was active, 0..1 (of the part already passed while live).
   ratio: number;
@@ -116,16 +121,16 @@ export function judgeBlock(
   const base = { startMin: block.startMin, endMin: block.endMin, coveredMs: covered, excuse, over: clock >= block.endMin };
 
   if (clock <= block.startMin) {
-    return { ...base, ratio: 0, status: excuse ? 'excused' : 'upcoming' };
+    return { ...base, ratio: 0, base: 'upcoming', status: excuse ? 'excused' : 'upcoming' };
   }
   if (clock < block.endMin) {
     const passedMs = (clock - block.startMin) * MIN;
-    return { ...base, ratio: passedMs > 0 ? Math.min(1, covered / passedMs) : 0, status: excuse ? 'excused' : 'live' };
+    return { ...base, ratio: passedMs > 0 ? Math.min(1, covered / passedMs) : 0, base: 'live', status: excuse ? 'excused' : 'live' };
   }
   const ratio = lengthMs > 0 ? covered / lengthMs : 0;
-  if (ratio >= DONE_RATIO) return { ...base, ratio, status: 'done' };
-  if (excuse) return { ...base, ratio, status: 'excused' };
-  return { ...base, ratio, status: covered >= MIN_ACTIVE_MS ? 'partial' : 'missed' };
+  if (ratio >= DONE_RATIO) return { ...base, ratio, base: 'done', status: 'done' };
+  const plain: BaseStatus = covered >= MIN_ACTIVE_MS ? 'partial' : 'missed';
+  return { ...base, ratio, base: plain, status: excuse ? 'excused' : plain };
 }
 
 // Active time outside every block of the day.
@@ -223,4 +228,43 @@ export const formatRange = (r: TimeRange) => `${formatClock(r.startMin)}–${for
 // block just missed) through a week ahead.
 export function excuseWindow(today: string): string[] {
   return Array.from({ length: 9 }, (_, i) => addDays(today, i - 1));
+}
+
+// ---- Editing helpers the forms share --------------------------------------
+
+// Shortcuts in the editor's "copy to" panel.
+export const DAY_GROUPS = {
+  weekdays: [1, 2, 3, 4, 5],
+  weekend: [6, 7],
+  all: [1, 2, 3, 4, 5, 6, 7],
+} as const satisfies Record<string, readonly Weekday[]>;
+export type DayGroup = keyof typeof DAY_GROUPS;
+
+// A copy of `week` where every day in `to` holds a copy of `from`'s ranges.
+// `clone` makes fresh rows (the editor gives each its own key). The source day
+// and days outside 1..7 are left alone.
+export function copyDay<T>(week: Record<number, T[]>, from: number, to: readonly number[], clone: (row: T) => T): Record<number, T[]> {
+  const source = week[from] ?? [];
+  const next = { ...week };
+  for (const d of to) {
+    if (d === from || d < 1 || d > 7) continue;
+    next[d] = source.map(clone);
+  }
+  return next;
+}
+
+// The excuse picker's date range, kept inside the window an excuse can be
+// written for and in order.
+export function clampRange(from: string, to: string, window: readonly string[]): { from: string; to: string } {
+  const first = window[0] ?? from;
+  const last = window[window.length - 1] ?? to;
+  const clamp = (d: string) => (d < first ? first : d > last ? last : d);
+  const a = clamp(from);
+  const b = clamp(to);
+  return a <= b ? { from: a, to: b } : { from: b, to: a };
+}
+
+// The items whose date falls in [from, to], in their order.
+export function inDateRange<T extends { date: string }>(items: readonly T[], from: string, to: string): T[] {
+  return items.filter((x) => x.date >= from && x.date <= to);
 }
