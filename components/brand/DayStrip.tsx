@@ -1,4 +1,5 @@
 import type { DaySession } from '@/lib/dashboard';
+import type { TimeRange } from '@/lib/officeHours';
 import { formatter, messages, type Locale } from '@/lib/i18n';
 
 const DAY = 1440;
@@ -47,11 +48,15 @@ export function DayStrip({
   sessions,
   nowMin,
   size = 'mini',
+  plan = [],
   locale,
 }: {
   sessions: DaySession[];
   nowMin?: number | null;
   size?: 'mini' | 'large';
+  // Office hours of the day: drawn behind the activity as dashed boxes (Afiş)
+  // or underlined cells (Sinyal), so plan and reality read in one glance.
+  plan?: TimeRange[];
   locale: Locale;
 }) {
   const large = size === 'large';
@@ -59,6 +64,8 @@ export function DayStrip({
   const buckets = large ? 96 : 24;
   const cov = coverage(sessions, buckets);
   const nowBucket = nowMin != null ? Math.floor((nowMin / DAY) * buckets) : null;
+  const bucketMin = DAY / buckets;
+  const inPlan = (i: number) => plan.some((p) => p.startMin < (i + 1) * bucketMin && p.endMin > i * bucketMin);
 
   return (
     <div className="strip" role="img" aria-label={describe(sessions, locale)}>
@@ -67,6 +74,9 @@ export function DayStrip({
           <rect className="frame" x="0" y="0" width={DAY} height={h} vectorEffect="non-scaling-stroke" />
           {[180, 360, 540, 720, 900, 1080, 1260].map((x) => (
             <line key={x} className="tick" x1={x} x2={x} y1={0} y2={h} vectorEffect="non-scaling-stroke" />
+          ))}
+          {plan.map((p) => (
+            <rect key={`p${p.startMin}`} className="plan" x={p.startMin} y={1} width={p.endMin - p.startMin} height={h - 2} vectorEffect="non-scaling-stroke" />
           ))}
           {sessions.map((s, i) => (
             <rect key={i} className={`blk ${s.end ? '' : 'open'}`} x={s.startMin} y={large ? 6 : 3} width={Math.max(4, s.endMin - s.startMin)} height={h - (large ? 12 : 6)} />
@@ -92,7 +102,7 @@ export function DayStrip({
             const level = c === 0 ? 0 : c < 0.5 ? 1 : 2;
             const isNow = nowBucket === i;
             return (
-              <span key={i} className={`cell${isNow ? ' now' : level ? ' on' : ''}`}>
+              <span key={i} className={`cell${isNow ? ' now' : level ? ' on' : ''}${inPlan(i) ? ' plan' : ''}`}>
                 {future ? ' ' : isNow && level === 0 ? '▏' : CHARS[level]}
               </span>
             );

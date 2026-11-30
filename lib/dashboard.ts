@@ -2,6 +2,8 @@
 import { prisma } from '@/lib/prisma';
 import { addDays, dateStringInZone, dayBounds, startOfWeek } from '@/lib/time';
 import type { HeatmapDay } from '@/lib/activityService';
+import { excuseWindow, officeDay, summarize, weeklyPlanOn, type BlockDay, type DayOfficeHours, type OfficeSummary, type WeeklyBlock } from '@/lib/officeHours';
+import { loadExcuses, loadPlans } from '@/lib/officeHoursData';
 
 const MIN = 60_000;
 
@@ -36,6 +38,7 @@ export interface PersonToday extends PersonSummary {
   todayMs: number;
   sessions: DaySession[];
   isYou: boolean;
+  office: DayOfficeHours;
 }
 
 export interface TeamEvent {
@@ -77,7 +80,7 @@ export function mergeShortGaps<T extends SessionRow>(rows: T[]): SessionRow[] {
   return out;
 }
 
-function clipToDay(rows: SessionRow[], dayStart: Date, dayEnd: Date, now: Date): DaySession[] {
+export function clipToDay(rows: SessionRow[], dayStart: Date, dayEnd: Date, now: Date): DaySession[] {
   const startMs = dayStart.getTime();
   const endMs = Math.min(dayEnd.getTime() + 1, now.getTime());
   const out: DaySession[] = [];
@@ -114,7 +117,7 @@ export async function getWorkspaceDay(
   const isToday = date === dateStringInZone(now);
   const { start, end } = dayBounds(date);
 
-  const [statuses, dayRows, lastClosed] = await Promise.all([
+  const [statuses, dayRows, lastClosed, plans, excuses] = await Promise.all([
     prisma.userStatus.findMany({ where: { workspaceId, isMember: true } }),
     prisma.activitySession.findMany({
       where: { workspaceId, ...overlapping(start, end) },
@@ -126,7 +129,11 @@ export async function getWorkspaceDay(
       distinct: ['userId'],
       select: { userId: true, endTime: true },
     }),
+    loadPlans(workspaceId, date, date),
+    loadExcuses(workspaceId, date, date),
   ]);
+  const today = dateStringInZone(now);
+  const nowMin = (now.getTime() - start.getTime()) / MIN;
 
   const rowsByUser = new Map<string, SessionRow[]>();
   for (const row of dayRows) {
@@ -157,6 +164,7 @@ export async function getWorkspaceDay(
       todayMs: sessions.reduce((sum, x) => sum + x.durationMs, 0),
       sessions,
       isYou: Boolean(you && s.email === you),
+      office: officeDay(plans.get(s.userId) ?? [], excuses.get(s.userId) ?? [], sessions, date, today, nowMin),
     };
   });
 
@@ -214,7 +222,19 @@ export interface PersonDay {
   week: { date: string; totalMs: number }[];
   weekTotalMs: number;
   year: HeatmapDay[];
+  office: PersonOffice;
 }
+
+export interface PersonOffice {
+  day: DayOfficeHours; // the shown date
+  week: OfficeSummary; // the week of the shown date
+  plan: WeeklyBlock[]; // the plan in force today
+  weekPlannedMs: number[]; // planned office time per day of the shown week, Monday first
+  recent: { date: string; office: DayOfficeHours }[]; // up to 14 days ending at the shown date, newest first, only days with blocks
+}
+
+// How far back the person page lists office hours.
+export const RECENT_DAYS = 14;
 
 export async function getPersonDay(
   userId: string,
@@ -234,10 +254,15 @@ export async function getPersonDay(
   const yearRange = { start: dayBounds(`${year}-01-01`).start, end: dayBounds(`${year}-12-31`).end };
   // One query covers the year, the week and the day (a week can straddle New
   // Year, so take the wider of the two ranges).
-  const from = weekRange.start < yearRange.start ? weekRange.start : yearRange.start;
+  const recentFrom = addDays(date, -(RECENT_DAYS - 1));
+  const recentStart = dayBounds(recentFrom).start;
+  let from = weekRange.start < yearRange.start ? weekRange.start : yearRange.start;
+  if (recentStart < from) from = recentStart;
   const to = weekRange.end > yearRange.end ? weekRange.end : yearRange.end;
+  const planFrom = recentFrom < weekStart ? recentFrom : weekStart;
+  const planTo = addDays(weekStart, 6) > today ? addDays(weekStart, 6) : today;
 
-  const [rawRows, lastClosed] = await Promise.all([
+  const [rawRows, lastClosed, plans, excuses] = await Promise.all([
     prisma.activitySession.findMany({
       where: { userId, workspaceId, ...overlapping(from, to) },
       select: { userId: true, startTime: true, endTime: true },
@@ -247,9 +272,32 @@ export async function getPersonDay(
       orderBy: { endTime: 'desc' },
       select: { endTime: true },
     }),
+    loadPlans(workspaceId, planFrom, planTo, userId),
+    loadExcuses(workspaceId, planFrom, planTo, userId),
   ]);
   const rows = mergeShortGaps(rawRows);
   const weekRows = rows;
+  const plan = plans.get(userId) ?? [];
+  const personExcuses = excuses.get(userId) ?? [];
+  const nowMinToday = (now.getTime() - dayBounds(today).start.getTime()) / MIN;
+  const officeOn = (d: string) => {
+    const b = dayBounds(d);
+    return officeDay(plan, personExcuses, clipToDay(rows, b.start, b.end, now), d, today, nowMinToday);
+  };
+  const weekBlocks: BlockDay[] = [];
+  const weekPlannedMs: number[] = [];
+  for (let i = 0; i < 7; i++) {
+    const blocks = officeOn(addDays(weekStart, i)).blocks;
+    weekBlocks.push(...blocks);
+    weekPlannedMs.push(blocks.reduce((sum, b) => sum + (b.endMin - b.startMin) * MIN, 0));
+  }
+  const recent: PersonOffice['recent'] = [];
+  for (let i = 0; i < RECENT_DAYS; i++) {
+    const d = addDays(date, -i);
+    if (d > today) continue;
+    const office = officeOn(d);
+    if (office.blocks.length) recent.push({ date: d, office });
+  }
 
   const sessions = clipToDay(rows, start, end, now);
   const yearDays: HeatmapDay[] = [];
@@ -292,5 +340,91 @@ export async function getPersonDay(
     week,
     weekTotalMs: week.reduce((sum, d) => sum + d.totalMs, 0),
     year: yearDays,
+    office: { day: officeOn(date), week: summarize(weekBlocks), plan: weeklyPlanOn(plan, today), weekPlannedMs, recent },
   };
+}
+
+// ---- Office hours: the team week and the excuse picker --------------------
+
+export interface PersonWeek {
+  userId: string;
+  name: string;
+  image: string | null;
+  isYou: boolean;
+  days: { date: string; office: DayOfficeHours }[]; // Monday..Sunday
+  summary: OfficeSummary;
+  hasPlan: boolean;
+}
+
+export interface WorkspaceWeek {
+  weekStart: string;
+  today: string;
+  people: PersonWeek[]; // alphabetical: the page is not a ranking
+}
+
+export async function getWorkspaceWeek(workspaceId: string, weekStart: string, now = new Date(), viewerEmail?: string | null): Promise<WorkspaceWeek> {
+  const weekEnd = addDays(weekStart, 6);
+  const range = { start: dayBounds(weekStart).start, end: dayBounds(weekEnd).end };
+  const today = dateStringInZone(now);
+  const nowMin = (now.getTime() - dayBounds(today).start.getTime()) / MIN;
+
+  const [statuses, rawRows, plans, excuses] = await Promise.all([
+    prisma.userStatus.findMany({ where: { workspaceId, isMember: true } }),
+    prisma.activitySession.findMany({
+      where: { workspaceId, ...overlapping(range.start, range.end) },
+      select: { userId: true, startTime: true, endTime: true },
+    }),
+    loadPlans(workspaceId, weekStart, weekEnd),
+    loadExcuses(workspaceId, weekStart, weekEnd),
+  ]);
+  const rowsByUser = new Map<string, SessionRow[]>();
+  for (const row of rawRows) rowsByUser.set(row.userId, [...(rowsByUser.get(row.userId) ?? []), row]);
+  const you = viewerEmail?.toLowerCase();
+
+  const people = statuses.map((s) => {
+    const rows = mergeShortGaps(rowsByUser.get(s.userId) ?? []);
+    const plan = plans.get(s.userId) ?? [];
+    const days = Array.from({ length: 7 }, (_, i) => {
+      const d = addDays(weekStart, i);
+      const b = dayBounds(d);
+      return { date: d, office: officeDay(plan, excuses.get(s.userId) ?? [], clipToDay(rows, b.start, b.end, now), d, today, nowMin) };
+    });
+    return {
+      userId: s.userId,
+      name: s.realName || s.name,
+      image: s.avatarFlat ? null : s.imageOriginal || null,
+      isYou: Boolean(you && s.email === you),
+      days,
+      summary: summarize(days.flatMap((d) => d.office.blocks)),
+      hasPlan: plan.length > 0,
+    };
+  });
+  people.sort((a, b) => a.name.localeCompare(b.name, 'tr'));
+  return { weekStart, today, people };
+}
+
+// The blocks an excuse can be written for: yesterday to a week ahead, minus
+// blocks already done or already over without needing one.
+export async function getExcuseChoices(workspaceId: string, userId: string, now = new Date()): Promise<BlockDay[]> {
+  const today = dateStringInZone(now);
+  const window = excuseWindow(today);
+  const from = window[0]!;
+  const to = window[window.length - 1]!;
+  const [plans, excuses, rawRows] = await Promise.all([
+    loadPlans(workspaceId, from, to, userId),
+    loadExcuses(workspaceId, from, to, userId),
+    prisma.activitySession.findMany({
+      where: { userId, workspaceId, ...overlapping(dayBounds(from).start, now) },
+      select: { userId: true, startTime: true, endTime: true },
+    }),
+  ]);
+  const rows = mergeShortGaps(rawRows);
+  const nowMin = (now.getTime() - dayBounds(today).start.getTime()) / MIN;
+  const out: BlockDay[] = [];
+  for (const d of window) {
+    const b = dayBounds(d);
+    const day = officeDay(plans.get(userId) ?? [], excuses.get(userId) ?? [], clipToDay(rows, b.start, b.end, now), d, today, nowMin);
+    out.push(...day.blocks.filter((x) => x.status !== 'done'));
+  }
+  return out;
 }

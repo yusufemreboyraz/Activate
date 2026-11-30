@@ -88,9 +88,50 @@ function sessionsFor(p: Person, daysAgo: number, nowMs: number): { start: number
   return out;
 }
 
+// Weekly office hours by rhythm, as [weekday (1 = Monday), from, to] in hours.
+const PLANS: Record<Person['rhythm'], [number, number, number][]> = {
+  early: [1, 2, 3, 4, 5].flatMap((d) => [[d, 8, 12], [d, 13, 16]] as [number, number, number][]),
+  normal: [1, 2, 3, 4, 5].flatMap((d) => [[d, 10, 13], [d, 14, 18]] as [number, number, number][]),
+  late: [...[1, 2, 3, 4, 5].flatMap((d) => [[d, 12, 16], [d, 17, 20]] as [number, number, number][]), [6, 11, 13]],
+  light: [[2, 10, 14], [4, 10, 14], [6, 10, 12]],
+};
+const NO_PLAN = ['U_DEV_ONUR', 'U_DEV_UMUT'];
+
+const istanbulDate = (ms: number) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul' }).format(new Date(ms));
+const weekdayOfDate = (date: string) => ((new Date(`${date}T12:00:00Z`).getUTCDay() + 6) % 7) + 1;
+
+async function seedOfficeHours(workspaceId: string, p: Person, nowMs: number) {
+  if (NO_PLAN.includes(p.id)) return;
+  const plan = PLANS[p.rhythm];
+  await prisma.officeHourBlock.createMany({
+    data: plan.map(([weekday, from, to]) => ({
+      userId: p.id,
+      workspaceId,
+      weekday,
+      startMin: from * 60,
+      endMin: to * 60,
+      validFrom: istanbulDate(nowMs - 60 * DAY),
+    })),
+  });
+  // Two excuses, so the excused state shows up: one ahead, one just missed.
+  const excuse = async (daysFromNow: number, reason: string) => {
+    for (let d = daysFromNow; d < daysFromNow + 7; d++) {
+      const date = istanbulDate(nowMs + d * DAY);
+      const block = plan.find(([wd]) => wd === weekdayOfDate(date));
+      if (!block) continue;
+      await prisma.officeHourExcuse.create({
+        data: { groupId: `seed-${p.id}-${d}`, userId: p.id, workspaceId, date, startMin: block[1] * 60, endMin: block[2] * 60, reason, createdBy: p.email },
+      });
+      return;
+    }
+  };
+  if (p.id === 'U_DEV_MERT') await excuse(1, 'Dentist appointment');
+  if (p.id === 'U_DEV_ELIF') await excuse(1, 'Exam in the morning');
+}
+
 async function main() {
   const nowMs = Date.now();
-  await prisma.$executeRawUnsafe('TRUNCATE TABLE activity_sessions, user_statuses, slack_workspaces, cron_locks RESTART IDENTITY CASCADE');
+  await prisma.$executeRawUnsafe('TRUNCATE TABLE activity_sessions, user_statuses, slack_workspaces, cron_locks, office_hour_blocks, office_hour_excuses RESTART IDENTITY CASCADE');
 
   const viewer = process.env.SEED_VIEWER_EMAIL?.toLowerCase();
 
@@ -140,6 +181,7 @@ async function main() {
         },
       });
       void lastEnd;
+      await seedOfficeHours(ws.id, p, nowMs);
     }
   }
   console.log('Seeded', WORKSPACES.map((w) => `${w.name} (${w.people.length})`).join(', '));

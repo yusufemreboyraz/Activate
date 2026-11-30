@@ -44,6 +44,7 @@ Pick colours from the tokens in `app/styles/tokens.css`, never from literals in 
 - **Honesty.** The dashboard says, in a note and the footer, that Slack presence is not work time. Never rank people: the team list is "active first, then alphabetical", never by time.
 - **Lead with the live state.** The dashboard hero is "3/7 AKTİF" (who is active right now); the team's total time sits in the sentence under it. Colour on a person card means "active now".
 - **Every state is designed:** loading, empty (no workspace, no data yet, no activity that day), error, not found, signed out.
+- **Office hours read as plan against reality.** A planned block is a dashed box behind the activity on the day strip (Afiş: lime tint; Sinyal: tinted cells); its state is a sticker with the word — `yapıldı`, `kısmen %62`, `yapılmadı`, `mazeretli`, `sürüyor`, `bekliyor` (Sinyal prints `[yapıldı]`). Done needs 90% of the block, so short "away" flickers never fail anyone. The team week is alphabetical like everything else; the summary counts only hours that have ended ("3/5 yapıldı · 2 ofis saati kaldı"), never a ranking.
 - **Theme switching** keeps the page and plays a wipe transition (View Transitions API). The choice is stored in the `activate-theme` cookie, so the server renders the right theme with no flash.
 
 ## Components
