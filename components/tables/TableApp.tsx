@@ -64,9 +64,9 @@ function TableScreen() {
   const openRow = useCallback((id: string) => setParam('r', id, !new URL(window.location.href).searchParams.get('r')), []);
   const closeRow = useCallback(() => setParam('r', null), []);
 
-  const newRow = async (values?: Record<string, CellValue>) => {
+  const newRow = async (values?: Record<string, CellValue>, parentId?: string) => {
     setSearch('');
-    const r = await ops.addRow({ values: { ...valuesFromFilters(view.config, table.properties, me, today), ...values } });
+    const r = await ops.addRow({ values: { ...valuesFromFilters(view.config, table.properties, me, today), ...values }, parentId });
     if (!r) return;
     if (view.layout === 'table' && !values) setNewTitleFor(r.id);
     else openRow(r.id);
@@ -82,6 +82,7 @@ function TableScreen() {
           view={view}
           onOpen={openRow}
           onNew={() => void newRow()}
+          onNewSub={(parentId) => void newRow(undefined, parentId)}
           newTitleFor={newTitleFor}
           clearNewTitle={() => setNewTitleFor(null)}
         />

@@ -142,7 +142,7 @@ async function seedTables() {
   const status = await prisma.taskProperty.create({
     data: {
       tableId: tasks.id, name: 'Status', type: 'select', position: 1024,
-      options: [{ id: 'todo', name: 'To do', color: 'grey' }, { id: 'doing', name: 'Doing', color: 'blue' }, { id: 'done', name: 'Done', color: 'green' }],
+      options: [{ id: 'todo', name: 'To do', color: 'grey' }, { id: 'doing', name: 'Doing', color: 'blue' }, { id: 'done', name: 'Done', color: 'green', done: true }],
     },
   });
   const owner = await prisma.taskProperty.create({ data: { tableId: tasks.id, name: 'Owner', type: 'person', position: 2048, options: [] } });
@@ -174,6 +174,21 @@ async function seedTables() {
       data: { tableId: tasks.id, title, values: values as object, body: body ?? '', position: (pos += 1024), createdBy: 'maya@example.com', updatedBy: 'leo@example.com' },
     });
   }
+  // Subtasks under the mobile sign-in task.
+  const signIn = await prisma.taskRow.findFirstOrThrow({ where: { tableId: tasks.id, title: 'Sign-in with Slack on mobile' } });
+  const subs: [string, string, string[], number][] = [
+    ['Repro on iOS', 'done', ['U_DEV_MERT'], -1],
+    ['Find the redirect bug', 'done', ['U_DEV_MERT'], 0],
+    ['Fix redirect', 'doing', ['U_DEV_DENIZ'], 2],
+    ['Test on Android', 'todo', [], 3],
+  ];
+  for (const [title, st, people, d] of subs) {
+    const values: Record<string, unknown> = { [status.id]: st, [due.id]: isoDay(d) };
+    if (people.length) values[owner.id] = people;
+    await prisma.taskRow.create({
+      data: { tableId: tasks.id, parentId: signIn.id, title, values: values as object, position: (pos += 1024), createdBy: 'leo@example.com', updatedBy: 'leo@example.com' },
+    });
+  }
   await prisma.taskView.createMany({
     data: [
       { tableId: tasks.id, name: 'Table', layout: 'table', position: 1024, config: { sort: [{ prop: due.id, dir: 'asc' }], filters: [], hidden: [], widths: {} } },
@@ -188,7 +203,7 @@ async function seedTables() {
   const cStatus = await prisma.taskProperty.create({
     data: {
       tableId: content.id, name: 'Status', type: 'select', position: 1024,
-      options: [{ id: 'idea', name: 'Idea', color: 'grey' }, { id: 'draft', name: 'Drafting', color: 'yellow' }, { id: 'sched', name: 'Scheduled', color: 'blue' }, { id: 'pub', name: 'Published', color: 'green' }],
+      options: [{ id: 'idea', name: 'Idea', color: 'grey' }, { id: 'draft', name: 'Drafting', color: 'yellow' }, { id: 'sched', name: 'Scheduled', color: 'blue' }, { id: 'pub', name: 'Published', color: 'green', done: true }],
     },
   });
   const channel = await prisma.taskProperty.create({

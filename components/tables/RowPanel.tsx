@@ -6,6 +6,7 @@ import { CellEdit } from './Cell';
 import { TypeIcon } from './icons';
 import { Markdown } from './Markdown';
 import { RowMenu } from './RowMenu';
+import { ParentLine, SubtaskList } from './Subtasks';
 import { useTable } from './TableContext';
 
 function when(iso: string, locale: string): string {
@@ -15,7 +16,7 @@ function when(iso: string, locale: string): string {
 // A row opened at the side (?r=): its title, every column, the description.
 // Escape closes it; ↑/↓ (outside a field) step through the rows of the view.
 export function RowPanel({ row, order, onClose, onGo }: { row: Row; order: string[]; onClose: () => void; onGo: (rowId: string) => void }) {
-  const { table, t, locale } = useTable();
+  const { table, ops, t, locale } = useTable();
   const panel = useRef<HTMLElement>(null);
   const i = order.indexOf(row.id);
   const prev = i > 0 ? order[i - 1] : null;
@@ -63,6 +64,14 @@ export function RowPanel({ row, order, onClose, onGo }: { row: Row; order: strin
           <RowMenu row={row} onOpen={() => panel.current?.focus()} />
         </div>
         <div className="tb-panel-body">
+          {row.parentId && (
+            <div className="tb-panel-parent">
+              <ParentLine row={row} onOpen={onGo} />
+              <button type="button" className="tb-linkish" onClick={() => ops.setParent(row.id, null)}>
+                {t.sub.detach}
+              </button>
+            </div>
+          )}
           <PanelTitle key={row.id} row={row} />
           <dl className="tb-props">
             {table.properties.map((p) => (
@@ -77,6 +86,7 @@ export function RowPanel({ row, order, onClose, onGo }: { row: Row; order: strin
               </div>
             ))}
           </dl>
+          {!row.parentId && <SubtaskList row={row} onGo={onGo} />}
           <Body key={`b-${row.id}`} row={row} />
           <p className="tb-panel-meta">
             {t.row.created(row.createdBy, when(row.createdAt, locale))}

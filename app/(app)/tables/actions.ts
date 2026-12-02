@@ -55,13 +55,14 @@ export const updatePropertyAction = async (
 ) => run((e) => data.updateProperty(e, propertyId, patch, names));
 export const deletePropertyAction = async (propertyId: string) => run((e) => data.deleteProperty(e, propertyId));
 
-export const createRowAction = async (tableId: string, input: { title?: string; values?: unknown; after?: string }) =>
+export const createRowAction = async (tableId: string, input: { title?: string; values?: unknown; after?: string; parentId?: string }) =>
   run((e) => data.createRow(e, tableId, input));
 export const duplicateRowAction = async (rowId: string) => run((e) => data.duplicateRow(e, rowId));
 export const setCellAction = async (rowId: string, propertyId: string, value: unknown) => run((e) => data.setCell(e, rowId, propertyId, value));
 export const setTitleAction = async (rowId: string, title: string) => run((e) => data.setTitle(e, rowId, title));
 export const setBodyAction = async (rowId: string, body: string) => run((e) => data.setBody(e, rowId, body));
 export const moveRowAction = async (rowId: string, input: { position?: number; values?: unknown }) => run((e) => data.moveRow(e, rowId, input));
+export const setParentAction = async (rowId: string, parentId: string | null) => run((e) => data.setParent(e, rowId, parentId));
 export const deleteRowAction = async (rowId: string) => run((e) => data.deleteRow(e, rowId));
 export const restoreRowAction = async (rowId: string) => run((e) => data.restoreRow(e, rowId));
 
@@ -69,3 +70,8 @@ export const createViewAction = async (tableId: string, input: { name: string; l
   run((e) => data.createView(e, tableId, input));
 export const updateViewAction = async (viewId: string, patch: { name?: string; config?: unknown }) => run((e) => data.updateView(e, viewId, patch));
 export const deleteViewAction = async (viewId: string) => run((e) => data.deleteView(e, viewId));
+
+export async function searchAction(workspaceId: string, q: string) {
+  const e = await editor();
+  return e ? data.searchRows(e, workspaceId, q) : [];
+}

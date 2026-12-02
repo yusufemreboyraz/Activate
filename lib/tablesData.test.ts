@@ -14,7 +14,9 @@ import {
   members,
   moveRow,
   restoreRow,
+  searchRows,
   setCell,
+  setParent,
   updateProperty,
   updateView,
   type TemplateWords,
@@ -75,6 +77,7 @@ describe('createTable', () => {
       ['Tamamlanma kriteri', 'text'],
     ]);
     expect(t.properties[0].options.map((o) => o.name)).toEqual(['Yapılacak', 'Yapılıyor', 'Tamamlandı']);
+    expect(t.properties[0].options.map((o) => !!o.done)).toEqual([false, false, true]);
     expect(t.views.map((v) => v.layout)).toEqual(['table', 'board']);
     expect(t.views[1].config.groupBy).toBe(t.properties[0].id);
     expect(t.views[0].config.sort).toEqual([{ prop: t.properties[2].id, dir: 'asc' }]);
@@ -236,5 +239,82 @@ describe('views', () => {
 describe('members', () => {
   it('lists current non-guest members by name', async () => {
     expect((await members(WS)).map((m) => m.name)).toEqual(['Admin', 'Leo', 'Maya']);
+  });
+});
+
+describe('subtasks', () => {
+  async function family() {
+    const t = await tasks();
+    const p = await createRow(maya, t.id, { title: 'Launch' });
+    if (!p.ok) throw new Error();
+    const a = await createRow(maya, t.id, { title: 'Copy', parentId: p.row.id });
+    const b = await createRow(leo, t.id, { title: 'Design', parentId: p.row.id });
+    if (!a.ok || !b.ok) throw new Error();
+    return { t, p: p.row, a: a.row, b: b.row };
+  }
+
+  it('adds subtasks under a parent, one level deep', async () => {
+    const { t, p, a } = await family();
+    expect(a.parentId).toBe(p.id);
+    expect(await createRow(maya, t.id, { title: 'deeper', parentId: a.id })).toEqual({ ok: false, error: 'invalid' });
+    const rows = (await loadTable(maya, t.id))!.rows;
+    expect(rows.filter((r) => r.parentId === p.id).map((r) => r.title)).toEqual(['Copy', 'Design']);
+  });
+
+  it('moves rows in and out, refusing a second level', async () => {
+    const { t, p, a } = await family();
+    const solo = await createRow(maya, t.id, { title: 'Solo' });
+    if (!solo.ok) throw new Error();
+    expect(await setParent(maya, solo.row.id, p.id)).toEqual({ ok: true });
+    expect(await setParent(maya, p.id, solo.row.id)).toEqual({ ok: false, error: 'invalid' }); // solo is a subtask now
+    expect(await setParent(maya, solo.row.id, a.id)).toEqual({ ok: false, error: 'invalid' }); // a is a subtask
+    const other = await createRow(maya, t.id, { title: 'Other' });
+    if (!other.ok) throw new Error();
+    expect(await setParent(maya, p.id, other.row.id)).toEqual({ ok: false, error: 'invalid' }); // p has subtasks
+    expect(await setParent(maya, a.id, null)).toEqual({ ok: true });
+    expect((await loadTable(maya, t.id))!.rows.find((r) => r.id === a.id)!.parentId).toBeNull();
+  });
+
+  it('refuses a parent from another table or workspace', async () => {
+    const { a } = await family();
+    const t2 = await createTable(maya, WS, 'blank', words);
+    if (!t2.ok) throw new Error();
+    const x = await createRow(maya, t2.id, { title: 'x' });
+    if (!x.ok) throw new Error();
+    expect(await setParent(maya, x.row.id, a.parentId)).toEqual({ ok: false, error: 'invalid' });
+    expect(await setParent(outsider, a.id, null)).toEqual({ ok: false, error: 'forbidden' });
+  });
+
+  it('bins subtasks with their parent and brings back only those', async () => {
+    const { t, p, a, b } = await family();
+    await deleteRow(maya, b.id); // deleted on its own first
+    await deleteRow(maya, p.id);
+    expect((await loadTable(maya, t.id))!.rows).toEqual([]);
+    await restoreRow(maya, p.id);
+    const titles = (await loadTable(maya, t.id))!.rows.map((r) => r.title).sort();
+    expect(titles).toEqual(['Copy', 'Launch']);
+    expect(a.id).toBeTruthy();
+  });
+
+  it('restores a subtask on its own at the top level when its parent is still deleted', async () => {
+    const { t, p, a } = await family();
+    await deleteRow(maya, a.id);
+    await deleteRow(maya, p.id);
+    await restoreRow(maya, a.id);
+    const rows = (await loadTable(maya, t.id))!.rows;
+    expect(rows.map((r) => [r.title, r.parentId])).toEqual([['Copy', null]]);
+  });
+});
+
+describe('searchRows', () => {
+  it('finds row titles only in workspaces the viewer can see', async () => {
+    const t = await tasks();
+    await createRow(maya, t.id, { title: 'Pricing page copy' });
+    await createRow(maya, t.id, { title: 'Status page' });
+    const hits = await searchRows(maya, WS, 'PAGE');
+    expect(hits.map((h) => h.title).sort()).toEqual(['Pricing page copy', 'Status page']);
+    expect(hits[0]).toMatchObject({ tableId: t.id, tableName: 'Görevler' });
+    expect(await searchRows(outsider, WS, 'page')).toEqual([]);
+    expect(await searchRows(maya, WS, 'p')).toEqual([]);
   });
 });

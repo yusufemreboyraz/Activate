@@ -14,6 +14,7 @@ import {
   restoreRowAction,
   setBodyAction,
   setCellAction,
+  setParentAction,
   setTitleAction,
   updatePropertyAction,
   updateTableAction,
@@ -36,7 +37,8 @@ export interface TableOps {
   setCell: (rowId: string, propId: string, value: CellValue) => void;
   setTitle: (rowId: string, title: string) => void;
   setBody: (rowId: string, body: string) => void;
-  addRow: (input?: { values?: Record<string, CellValue>; after?: string; title?: string }) => Promise<Row | null>;
+  addRow: (input?: { values?: Record<string, CellValue>; after?: string; title?: string; parentId?: string }) => Promise<Row | null>;
+  setParent: (rowId: string, parentId: string | null) => void;
   duplicateRow: (rowId: string) => Promise<void>;
   moveRow: (rowId: string, input: { position?: number; values?: Record<string, CellValue> }) => void;
   deleteRow: (rowId: string) => void;
@@ -201,8 +203,13 @@ export function TableProvider({
         }));
         void send(() => moveRowAction(rowId, input));
       },
+      setParent(rowId, parentId) {
+        local((tb) => ({ ...tb, rows: patchRow(tb.rows, rowId, (r) => ({ ...r, parentId })) }));
+        void send(() => setParentAction(rowId, parentId));
+      },
       deleteRow(rowId) {
-        local((tb) => ({ ...tb, rows: tb.rows.filter((r) => r.id !== rowId) }));
+        // Its subtasks go with it.
+        local((tb) => ({ ...tb, rows: tb.rows.filter((r) => r.id !== rowId && r.parentId !== rowId) }));
         void send(() => deleteRowAction(rowId)).then((ok) => {
           if (ok)
             toast(t.row.removed, {

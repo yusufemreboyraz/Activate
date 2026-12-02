@@ -5,6 +5,7 @@ import { groupForBoard, positionBetween, type CellValue, type Property, type Row
 import { CellView, Tag } from './Cell';
 import { visibleProps } from './GridView';
 import { RowMenu } from './RowMenu';
+import { ParentLine, ProgressPill } from './Subtasks';
 import { useTable } from './TableContext';
 
 // A card: the title and the filled-in columns the view shows.
@@ -43,9 +44,11 @@ export function Card({
       onDragEnd={onDragEnd}
       data-row={row.id}
     >
+      <ParentLine row={row} />
       <button type="button" className="tb-card-open" onClick={onOpen}>
         <span className="tb-card-title">{row.title || <span className="tb-untitled">{t.untitled}</span>}</span>
       </button>
+      <ProgressPill row={row} />
       {filled.length > 0 && (
         <div className="tb-card-props">
           {filled.map((p) => (

@@ -236,6 +236,11 @@ model TaskRow {
   title     String    @default("")
   values    Json      @default("{}")
   body      String    @default("") // small markdown subset, see renderMarkdown
+  // A subtask's parent row in the same table. One level only: a parent has
+  // no parent itself (lib/tablesData.ts checks it).
+  parentId  String?   @map("parent_id")
+  parent    TaskRow?  @relation("Subtasks", fields: [parentId], references: [id], onDelete: Cascade)
+  subtasks  TaskRow[] @relation("Subtasks")
   position  Float
   createdBy String    @map("created_by")
   updatedBy String    @map("updated_by")
@@ -244,6 +249,7 @@ model TaskRow {
   deletedAt DateTime? @map("deleted_at")
 
   @@index([tableId, deletedAt, position])
+  @@index([parentId])
   @@map("task_rows")
 }
 

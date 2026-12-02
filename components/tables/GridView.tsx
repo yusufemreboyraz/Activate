@@ -1,16 +1,19 @@
 'use client';
 
-import { useRef, useState } from 'react';
-import { TITLE, type Property, type PropertyType, type Row, type View } from '@/lib/tables';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { nestRows, TITLE, type Property, type PropertyType, type Row, type View } from '@/lib/tables';
 import { CellEdit } from './Cell';
 import { TypeIcon } from './icons';
 import { Popover } from './Popover';
 import { freshName, positionAt, PropertyMenu, TypePicker } from './PropertyMenu';
 import { useTable } from './TableContext';
 import { RowMenu } from './RowMenu';
+import { ProgressPill } from './Subtasks';
+
+type Line = { kind: 'row'; row: Row; depth: 0 | 1; orphanOf: Row | null; hasKids: boolean } | { kind: 'add'; parentId: string };
 
 const DEFAULT_WIDTH: Record<PropertyType | 'title', number> = {
-  title: 280,
+  title: 320,
   text: 220,
   number: 120,
   select: 170,
@@ -30,6 +33,7 @@ export function GridView({
   view,
   onOpen,
   onNew,
+  onNewSub,
   newTitleFor,
   clearNewTitle,
 }: {
@@ -37,6 +41,7 @@ export function GridView({
   view: View;
   onOpen: (rowId: string) => void;
   onNew: () => void;
+  onNewSub: (parentId: string) => void;
   newTitleFor: string | null; // a row just added: its title starts in edit mode
   clearNewTitle: () => void;
 }) {
@@ -46,6 +51,40 @@ export function GridView({
   const [live, setLive] = useState<Record<string, number>>({});
   const [dragCol, setDragCol] = useState<string | null>(null);
   const wrap = useRef<HTMLDivElement>(null);
+
+  // Which parents show their subtasks; closed by default, as in Notion,
+  // remembered per table in this browser.
+  const key = `tb-open:${table.id}`;
+  const [open, setOpen] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    try {
+      setOpen(new Set(JSON.parse(localStorage.getItem(key) ?? '[]') as string[]));
+    } catch {}
+  }, [key]);
+  const toggle = (id: string, to?: boolean) =>
+    setOpen((prev) => {
+      const next = new Set(prev);
+      if (to ?? !next.has(id)) next.add(id);
+      else next.delete(id);
+      try {
+        localStorage.setItem(key, JSON.stringify([...next]));
+      } catch {}
+      return next;
+    });
+
+  const parents = useMemo(() => new Set(table.rows.map((r) => r.parentId).filter(Boolean) as string[]), [table.rows]);
+  const lines = useMemo(() => {
+    const out: Line[] = [];
+    for (const n of nestRows(rows, table.rows)) {
+      const hasKids = parents.has(n.row.id);
+      out.push({ kind: 'row', row: n.row, depth: 0, orphanOf: n.orphanOf, hasKids });
+      if (!n.row.parentId && open.has(n.row.id)) {
+        for (const c of n.children) out.push({ kind: 'row', row: c, depth: 1, orphanOf: null, hasKids: false });
+        out.push({ kind: 'add', parentId: n.row.id });
+      }
+    }
+    return out;
+  }, [rows, table.rows, parents, open]);
 
   const width = (id: string, type: PropertyType | 'title') => live[id] ?? view.config.widths[id] ?? DEFAULT_WIDTH[type];
   const total = width(TITLE, 'title') + props.reduce((s, p) => s + width(p.id, p.type), 0) + 48;
@@ -155,25 +194,50 @@ export function GridView({
             </tr>
           </thead>
           <tbody>
-            {rows.map((row, ri) => (
-              <tr key={row.id} className="tb-tr">
-                <td className="tb-td tb-td-title">
-                  <TitleCell
-                    row={row}
-                    r={ri}
-                    startEditing={newTitleFor === row.id}
-                    onEdited={clearNewTitle}
-                    onOpen={() => onOpen(row.id)}
-                  />
-                </td>
-                {props.map((p, ci) => (
-                  <td key={p.id} className={`tb-td tb-td-${p.type}`}>
-                    <CellEdit rowId={row.id} prop={p} value={row.values[p.id]} place="grid" r={ri} c={ci + 1} />
-                  </td>
-                ))}
-                <td className="tb-td tb-td-end" />
-              </tr>
-            ))}
+            {(() => {
+              let ri = -1;
+              return lines.map((line) => {
+                if (line.kind === 'add') {
+                  return (
+                    <tr key={`add-${line.parentId}`} className="tb-tr tb-tr-add">
+                      <td className="tb-td tb-td-title" colSpan={props.length + 2}>
+                        <button type="button" className="tb-addsub" onClick={() => onNewSub(line.parentId)}>
+                          ↳ + {t.sub.short}
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                }
+                ri++;
+                const row = line.row;
+                const r = ri;
+                return (
+                  <tr key={row.id} className={`tb-tr ${line.depth ? 'tb-tr-sub' : ''}`}>
+                    <td className="tb-td tb-td-title">
+                      <TitleCell
+                        row={row}
+                        r={r}
+                        depth={line.depth}
+                        orphanOf={line.orphanOf}
+                        expandable={!row.parentId}
+                        hasKids={line.hasKids}
+                        expanded={open.has(row.id)}
+                        onToggle={() => toggle(row.id)}
+                        startEditing={newTitleFor === row.id}
+                        onEdited={clearNewTitle}
+                        onOpen={() => onOpen(row.id)}
+                      />
+                    </td>
+                    {props.map((p, ci) => (
+                      <td key={p.id} className={`tb-td tb-td-${p.type}`}>
+                        <CellEdit rowId={row.id} prop={p} value={row.values[p.id]} place="grid" r={r} c={ci + 1} />
+                      </td>
+                    ))}
+                    <td className="tb-td tb-td-end" />
+                  </tr>
+                );
+              });
+            })()}
           </tbody>
         </table>
         <button type="button" className="tb-addrow" onClick={onNew}>
@@ -181,6 +245,7 @@ export function GridView({
         </button>
       </div>
       <p className="tb-count num">{t.count(rows.length)}</p>
+      <OpenParent id={newTitleFor} rows={table.rows} onOpen={(id) => toggle(id, true)} />
       {menu && (
         <Popover anchor={menu.el} onClose={() => setMenu(null)} label={t.prop.name} className="tb-pmenu">
           {menu.id === '+' ? (
@@ -199,7 +264,41 @@ export function GridView({
   );
 }
 
-function TitleCell({ row, r, startEditing, onEdited, onOpen }: { row: Row; r: number; startEditing: boolean; onEdited: () => void; onOpen: () => void }) {
+// A new subtask's parent opens, so the subtask is in view for typing its title.
+function OpenParent({ id, rows, onOpen }: { id: string | null; rows: Row[]; onOpen: (id: string) => void }) {
+  const parentId = id ? rows.find((r) => r.id === id)?.parentId : null;
+  useEffect(() => {
+    if (parentId) onOpen(parentId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when a new subtask appears
+  }, [parentId]);
+  return null;
+}
+
+function TitleCell({
+  row,
+  r,
+  depth,
+  orphanOf,
+  expandable,
+  hasKids,
+  expanded,
+  onToggle,
+  startEditing,
+  onEdited,
+  onOpen,
+}: {
+  row: Row;
+  r: number;
+  depth: 0 | 1;
+  orphanOf: Row | null;
+  expandable: boolean;
+  hasKids: boolean;
+  expanded: boolean;
+  onToggle: () => void;
+  startEditing: boolean;
+  onEdited: () => void;
+  onOpen: () => void;
+}) {
   const { ops, t } = useTable();
   const [editing, setEditing] = useState(startEditing);
   const [draft, setDraft] = useState(row.title);
@@ -241,7 +340,21 @@ function TitleCell({ row, r, startEditing, onEdited, onOpen }: { row: Row; r: nu
   }
 
   return (
-    <div className="tb-title">
+    <div className={`tb-title ${depth ? 'is-sub' : ''}`}>
+      {expandable ? (
+        <button
+          type="button"
+          className="tb-toggle"
+          data-kids={hasKids || undefined}
+          aria-expanded={expanded}
+          aria-label={expanded ? t.sub.collapse : t.sub.expand}
+          onClick={onToggle}
+        >
+          {expanded ? '▾' : '▸'}
+        </button>
+      ) : (
+        <span className="tb-toggle-sp" aria-hidden="true">↳</span>
+      )}
       <button
         type="button"
         ref={btn}
@@ -265,8 +378,10 @@ function TitleCell({ row, r, startEditing, onEdited, onOpen }: { row: Row; r: nu
           }
         }}
       >
+        {orphanOf && <span className="tb-orphan">↳ {orphanOf.title || t.untitled} ·</span>}
         {row.title ? <span className="tb-title-text">{row.title}</span> : <span className="tb-untitled">{t.untitled}</span>}
         {row.body && <span className="tb-has-body" aria-hidden="true">¶</span>}
+        <ProgressPill row={row} />
       </button>
       <span className="tb-title-acts">
         <button type="button" className="tb-open" onClick={onOpen}>

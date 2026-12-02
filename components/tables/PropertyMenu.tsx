@@ -189,6 +189,7 @@ function OptionsEditor({ prop }: { prop: Property }) {
   return (
     <div className="tb-opts">
       <p className="tb-menu-title">{t.prop.options}</p>
+      {prop.type === 'select' && <p className="tb-menu-note">{t.sub.doneHint}</p>}
       <ul className="tb-opts-list">
         {options.map((o, i) => (
           <li key={o.id} className="tb-opt">
@@ -219,6 +220,22 @@ function OptionsEditor({ prop }: { prop: Property }) {
                 save(next);
               }}
             />
+            {prop.type === 'select' && (
+              <button
+                type="button"
+                className="tb-opt-done"
+                aria-pressed={!!o.done}
+                aria-label={`${t.sub.doneOption}: ${o.name}`}
+                title={t.sub.doneOption}
+                onClick={() => {
+                  const next = options.map((x) => (x.id === o.id ? { ...x, done: !x.done } : x));
+                  setOptions(next);
+                  save(next);
+                }}
+              >
+                ✓
+              </button>
+            )}
             <button
               type="button"
               className="tb-opt-x"

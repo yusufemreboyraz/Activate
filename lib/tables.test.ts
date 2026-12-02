@@ -2,6 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   applyView,
   cleanConfig,
+  cleanOptions,
+  doneProp,
+  doneValue,
+  nestRows,
+  progressOf,
   coerce,
   convertColumn,
   emptyConfig,
@@ -39,6 +44,7 @@ const row = (title: string, values: Row['values'] = {}, position = ++n): Row => 
   title,
   values,
   body: '',
+  parentId: null,
   position,
   createdBy: 'a@example.com',
   updatedBy: 'a@example.com',
@@ -232,5 +238,50 @@ describe('markdown', () => {
     expect(toggleTask('a\n- [ ] b\n- [x] c', 1)).toBe('a\n- [x] b\n- [x] c');
     expect(toggleTask('a\n- [ ] b\n- [x] c', 2)).toBe('a\n- [ ] b\n- [ ] c');
     expect(toggleTask('a', 5)).toBe('a');
+  });
+});
+
+describe('subtasks', () => {
+  const st: Property = { ...status, options: status.options.map((o) => (o.id === 'done' ? { ...o, done: true } : o)) };
+  const sub = (title: string, parentId: string, values: Row['values'] = {}, position = ++n): Row => ({ ...row(title, values, position), parentId });
+
+  it('keeps the done flag on options and finds the done column', () => {
+    expect(cleanOptions([{ id: 'a', name: 'A', color: 'grey', done: true }, { id: 'b', name: 'B', color: 'pink', done: 'yes' }])).toEqual([
+      { id: 'a', name: 'A', color: 'grey', done: true },
+      { id: 'b', name: 'B', color: 'pink' },
+    ]);
+    expect(doneProp([owner, status])).toBeNull();
+    expect(doneProp([owner, st])?.id).toBe('st');
+    expect(doneValue(st, true)).toBe('done');
+    expect(doneValue(st, false)).toBe('todo');
+  });
+
+  it('counts finished subtasks only when a column says what done is', () => {
+    const kids = [sub('a', 'p', { st: 'done' }), sub('b', 'p', { st: 'doing' }), sub('c', 'p')];
+    expect(progressOf(kids, st)).toEqual({ done: 1, total: 3, counted: true });
+    expect(progressOf(kids, null)).toEqual({ done: 0, total: 3, counted: false });
+  });
+
+  it('nests subtasks under shown parents and keeps view order on both levels', () => {
+    const p1 = row('P1', {}, 1);
+    const p2 = row('P2', {}, 2);
+    const a = sub('a', p1.id, {}, 3);
+    const b = sub('b', p1.id, {}, 4);
+    const all = [p1, p2, a, b];
+    const sorted = applyView(all, props, { ...emptyConfig(), sort: [{ prop: TITLE, dir: 'desc' }] }, ctx);
+    const nested = nestRows(sorted, all);
+    expect(nested.map((x) => x.row.title)).toEqual(['P2', 'P1']);
+    expect(nested[1].children.map((c) => c.title)).toEqual(['b', 'a']);
+  });
+
+  it('shows a matching subtask on its own when its parent is filtered out', () => {
+    const p1 = row('Launch', { st: 'done' }, 1);
+    const a = sub('Fix', p1.id, { st: 'todo' }, 2);
+    const all = [p1, a];
+    const shown = applyView(all, props, { ...emptyConfig(), filters: [{ prop: 'st', op: 'is', value: ['todo'] }] }, ctx);
+    const nested = nestRows(shown, all);
+    expect(nested).toHaveLength(1);
+    expect(nested[0].row.title).toBe('Fix');
+    expect(nested[0].orphanOf?.title).toBe('Launch');
   });
 });

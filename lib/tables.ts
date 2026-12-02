@@ -33,6 +33,7 @@ export interface SelectOption {
   id: string;
   name: string;
   color: Color;
+  done?: boolean; // counts as finished (subtask progress, ticking a subtask)
 }
 
 export interface Property {
@@ -52,6 +53,7 @@ export interface Row {
   title: string;
   values: Record<string, CellValue>;
   body: string;
+  parentId: string | null; // set on a subtask (one level only)
   position: number;
   createdBy: string; // shown by name (lib/tablesData.ts maps the stored email)
   updatedBy: string;
@@ -129,7 +131,7 @@ export function cleanOptions(raw: unknown): SelectOption[] | null {
     const id = typeof o.id === 'string' && /^[a-z0-9]{1,24}$/i.test(o.id) ? o.id : newId();
     if (seen.has(id)) return null;
     seen.add(id);
-    out.push({ id, name, color: isColor(o.color) ? o.color : 'grey' });
+    out.push({ id, name, color: isColor(o.color) ? o.color : 'grey', ...(o.done === true ? { done: true } : {}) });
   }
   return out;
 }
@@ -444,12 +446,71 @@ export function cleanConfig(raw: unknown, props: Property[]): ViewConfig | null 
   return out;
 }
 
+// --- Subtasks ----------------------------------------------------------------
+
+// The column that says whether a row is finished: the first select column
+// with an option marked done. Null when no column has one.
+export function doneProp(props: Property[]): Property | null {
+  return props.find((p) => p.type === 'select' && p.options.some((o) => o.done)) ?? null;
+}
+
+export function isDone(row: Row, prop: Property | null): boolean {
+  if (!prop) return false;
+  const v = row.values[prop.id];
+  return typeof v === 'string' && !!prop.options.find((o) => o.id === v)?.done;
+}
+
+// The value a subtask's checkbox writes: the first done option when ticked,
+// the first option that is not done when unticked (null if there is none).
+export function doneValue(prop: Property, done: boolean): string | null {
+  return prop.options.find((o) => !!o.done === done)?.id ?? null;
+}
+
+export interface Progress {
+  done: number;
+  total: number;
+  counted: boolean; // false when no column says what done is
+}
+
+export function progressOf(children: Row[], prop: Property | null): Progress {
+  return { done: prop ? children.filter((c) => isDone(c, prop)).length : 0, total: children.length, counted: !!prop };
+}
+
+export function childrenOf(rows: Row[], parentId: string): Row[] {
+  return rows.filter((r) => r.parentId === parentId).sort((a, b) => a.position - b.position);
+}
+
+export interface NestedRow {
+  row: Row;
+  depth: 0 | 1;
+  // A subtask shown on its own because its parent is filtered out of view.
+  orphanOf: Row | null;
+  // Subtasks of this row that the view shows, in view order.
+  children: Row[];
+}
+
+// A view's rows (already filtered and sorted) as parents with their subtasks
+// under them. A subtask whose parent the view does not show stays at the top
+// level with its parent named, so a filter never hides a match.
+export function nestRows(shown: Row[], all: Row[]): NestedRow[] {
+  const visible = new Set(shown.map((r) => r.id));
+  const byId = new Map(all.map((r) => [r.id, r]));
+  const kids = new Map<string, Row[]>();
+  for (const r of shown) if (r.parentId) kids.set(r.parentId, [...(kids.get(r.parentId) ?? []), r]);
+  const out: NestedRow[] = [];
+  for (const row of shown) {
+    if (row.parentId && visible.has(row.parentId)) continue; // placed under its parent
+    out.push({ row, depth: 0, orphanOf: row.parentId ? byId.get(row.parentId) ?? null : null, children: kids.get(row.id) ?? [] });
+  }
+  return out;
+}
+
 // --- Templates -------------------------------------------------------------
 
 export interface TemplateProperty {
   key: string;
   type: PropertyType;
-  options?: { name: string; color: Color }[];
+  options?: { name: string; color: Color; done?: boolean }[];
 }
 
 export interface TemplateView {
@@ -473,7 +534,7 @@ export const TEMPLATES: Template[] = [
     key: 'tasks',
     icon: '✅',
     properties: [
-      { key: 'status', type: 'select', options: [{ name: 'todo', color: 'grey' }, { name: 'doing', color: 'blue' }, { name: 'done', color: 'green' }] },
+      { key: 'status', type: 'select', options: [{ name: 'todo', color: 'grey' }, { name: 'doing', color: 'blue' }, { name: 'done', color: 'green', done: true }] },
       { key: 'owner', type: 'person' },
       { key: 'due', type: 'date' },
       { key: 'criteria', type: 'text' },
@@ -487,7 +548,7 @@ export const TEMPLATES: Template[] = [
     key: 'content',
     icon: '🗓️',
     properties: [
-      { key: 'status', type: 'select', options: [{ name: 'idea', color: 'grey' }, { name: 'drafting', color: 'yellow' }, { name: 'scheduled', color: 'blue' }, { name: 'published', color: 'green' }] },
+      { key: 'status', type: 'select', options: [{ name: 'idea', color: 'grey' }, { name: 'drafting', color: 'yellow' }, { name: 'scheduled', color: 'blue' }, { name: 'published', color: 'green', done: true }] },
       { key: 'channel', type: 'multi_select', options: [{ name: 'Instagram', color: 'pink' }, { name: 'X', color: 'grey' }, { name: 'LinkedIn', color: 'blue' }, { name: 'YouTube', color: 'orange' }] },
       { key: 'publish', type: 'date' },
       { key: 'owner', type: 'person' },

@@ -103,6 +103,7 @@ const toRow = (r: {
   title: string;
   values: Prisma.JsonValue;
   body: string;
+  parentId: string | null;
   position: number;
   createdBy: string;
   updatedBy: string;
@@ -113,6 +114,7 @@ const toRow = (r: {
   title: r.title,
   values: (r.values && typeof r.values === 'object' && !Array.isArray(r.values) ? r.values : {}) as Record<string, CellValue>,
   body: r.body,
+  parentId: r.parentId,
   position: r.position,
   createdBy: r.createdBy,
   updatedBy: r.updatedBy,
@@ -125,6 +127,7 @@ const ROW_SELECT = {
   title: true,
   values: true,
   body: true,
+  parentId: true,
   position: true,
   createdBy: true,
   updatedBy: true,
@@ -271,7 +274,7 @@ export async function createTable(viewer: Editor, workspaceId: string, key: Temp
     const ids: Record<string, string> = {};
     let pos = 0;
     for (const p of template.properties) {
-      const options = (p.options ?? []).map((o, i) => ({ id: `${p.key}${i}`, name: words.options[o.name] ?? o.name, color: o.color }));
+      const options = (p.options ?? []).map((o, i) => ({ id: `${p.key}${i}`, name: words.options[o.name] ?? o.name, color: o.color, ...(o.done ? { done: true } : {}) }));
       const created = await tx.taskProperty.create({
         data: { tableId: table.id, name: words.properties[p.key] ?? p.key, type: p.type, options, position: (pos += 1024) },
       });
@@ -438,10 +441,15 @@ function cleanValues(props: Property[], raw: unknown): Record<string, CellValue>
 export async function createRow(
   viewer: Editor,
   tableId: string,
-  input: { title?: unknown; values?: unknown; after?: unknown } = {}
+  input: { title?: unknown; values?: unknown; after?: unknown; parentId?: unknown } = {}
 ): Promise<Result<{ row: Row }>> {
   const table = await tableAccess(viewer, tableId);
   if (!table) return fail('forbidden');
+  let parentId: string | null = null;
+  if (input.parentId != null) {
+    if (typeof input.parentId !== 'string' || !(await canBeParent(tableId, input.parentId))) return fail('invalid');
+    parentId = input.parentId;
+  }
   const title = typeof input.title === 'string' ? input.title.trim() : '';
   if (title.length > LIMITS.text) return fail('invalid');
   const values = cleanValues(await propertiesOf(tableId), input.values);
@@ -462,7 +470,7 @@ export async function createRow(
     position = positionBetween(last?.position);
   }
   const row = await prisma.taskRow.create({
-    data: { tableId, title, values: values as Prisma.InputJsonValue, position, createdBy: viewer.email, updatedBy: viewer.email },
+    data: { tableId, title, values: values as Prisma.InputJsonValue, parentId, position, createdBy: viewer.email, updatedBy: viewer.email },
     select: ROW_SELECT,
   });
   const me = (await namesByEmail(table.workspaceId, [viewer.email])).get(viewer.email)!;
@@ -473,7 +481,7 @@ export async function duplicateRow(viewer: Editor, rowId: string): Promise<Resul
   const r = await rowAccess(viewer, rowId);
   if (!r) return fail('forbidden');
   const src = await prisma.taskRow.findUniqueOrThrow({ where: { id: rowId }, select: ROW_SELECT });
-  const created = await createRow(viewer, r.tableId, { title: src.title, values: src.values, after: rowId });
+  const created = await createRow(viewer, r.tableId, { title: src.title, values: src.values, after: rowId, parentId: src.parentId });
   if (!created.ok) return created;
   if (src.body) await prisma.taskRow.update({ where: { id: created.row.id }, data: { body: src.body } });
   return { ok: true, row: { ...created.row, body: src.body } };
@@ -529,16 +537,75 @@ export async function moveRow(viewer: Editor, rowId: string, input: { position?:
   return { ok: true };
 }
 
+// A row's subtasks go to the bin with it, stamped with the same time, so
+// "undo" brings back exactly those (not subtasks deleted earlier on their own).
 export async function deleteRow(viewer: Editor, rowId: string): Promise<Result> {
   if (!(await rowAccess(viewer, rowId))) return fail('forbidden');
-  await prisma.taskRow.update({ where: { id: rowId }, data: { deletedAt: new Date(), updatedBy: viewer.email } });
+  const at = new Date();
+  await prisma.taskRow.updateMany({
+    where: { OR: [{ id: rowId }, { parentId: rowId, deletedAt: null }] },
+    data: { deletedAt: at, updatedBy: viewer.email },
+  });
   return { ok: true };
 }
 
 export async function restoreRow(viewer: Editor, rowId: string): Promise<Result> {
   if (!(await rowAccess(viewer, rowId, true))) return fail('forbidden');
-  await prisma.taskRow.update({ where: { id: rowId }, data: { deletedAt: null, updatedBy: viewer.email } });
+  const row = await prisma.taskRow.findUniqueOrThrow({ where: { id: rowId }, select: { deletedAt: true, parentId: true } });
+  if (!row.deletedAt) return { ok: true };
+  // A subtask whose parent is still in the bin comes back on its own.
+  const parentGone = row.parentId ? !!(await prisma.taskRow.findFirst({ where: { id: row.parentId, deletedAt: { not: null } } })) : false;
+  await prisma.taskRow.updateMany({
+    where: { OR: [{ id: rowId }, { parentId: rowId, deletedAt: row.deletedAt }] },
+    data: { deletedAt: null, updatedBy: viewer.email },
+  });
+  if (parentGone) await prisma.taskRow.update({ where: { id: rowId }, data: { parentId: null } });
   return { ok: true };
+}
+
+// --- subtasks --------------------------------------------------------------
+
+// A row that may take subtasks: in this table, not deleted, not a subtask.
+async function canBeParent(tableId: string, parentId: string): Promise<boolean> {
+  const p = await prisma.taskRow.findFirst({ where: { id: parentId, tableId, deletedAt: null }, select: { parentId: true } });
+  return !!p && p.parentId === null;
+}
+
+// Makes a row a subtask of `parentId`, or a top-level row again (null).
+// One level only: the new parent must not be a subtask, and a row that has
+// subtasks of its own cannot go under another.
+export async function setParent(viewer: Editor, rowId: string, parentId: unknown): Promise<Result> {
+  const r = await rowAccess(viewer, rowId);
+  if (!r) return fail('forbidden');
+  if (parentId !== null) {
+    if (typeof parentId !== 'string' || parentId === rowId || !(await canBeParent(r.tableId, parentId))) return fail('invalid');
+    if (await prisma.taskRow.count({ where: { parentId: rowId, deletedAt: null } })) return fail('invalid');
+  }
+  await prisma.taskRow.update({ where: { id: rowId }, data: { parentId: parentId as string | null, updatedBy: viewer.email } });
+  return { ok: true };
+}
+
+// --- search ----------------------------------------------------------------
+
+export interface RowHit {
+  id: string;
+  title: string;
+  tableId: string;
+  tableName: string;
+  icon: string | null;
+}
+
+// Row titles matching `q` in a workspace's tables, for the command palette.
+export async function searchRows(viewer: Editor, workspaceId: string, q: string): Promise<RowHit[]> {
+  const query = q.trim();
+  if (query.length < 2 || query.length > 100 || !(await canAccessWorkspace(viewer.email, workspaceId))) return [];
+  const rows = await prisma.taskRow.findMany({
+    where: { deletedAt: null, title: { contains: query, mode: 'insensitive' }, table: { workspaceId, deletedAt: null } },
+    select: { id: true, title: true, table: { select: { id: true, name: true, icon: true } } },
+    orderBy: { updatedAt: 'desc' },
+    take: 20,
+  });
+  return rows.map((r) => ({ id: r.id, title: r.title, tableId: r.table.id, tableName: r.table.name, icon: r.table.icon }));
 }
 
 // --- views -----------------------------------------------------------------
