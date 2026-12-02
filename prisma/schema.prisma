@@ -33,6 +33,7 @@ model Workspace {
   activitySessions ActivitySession[]
   officeHourBlocks OfficeHourBlock[]
   officeHourExcuses OfficeHourExcuse[]
+  taskTables       TaskTable[]
 
   @@map("slack_workspaces")
 }
@@ -185,4 +186,83 @@ model ViewerPrefs {
   updatedAt DateTime @updatedAt @map("updated_at")
 
   @@map("viewer_prefs")
+}
+
+// A team table (tasks, a content calendar, ...): Activate's small stand-in for
+// a Notion database. Everyone with access to the workspace may read and edit
+// it; only its creator or an app admin may delete it. See lib/tables.ts.
+model TaskTable {
+  id          String    @id @default(cuid())
+  workspaceId String    @map("workspace_id")
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  name        String
+  icon        String? // one emoji
+  description String?
+  position    Float
+  createdBy   String    @map("created_by") // email
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  deletedAt   DateTime? @map("deleted_at")
+
+  properties TaskProperty[]
+  rows       TaskRow[]
+  views      TaskView[]
+
+  @@index([workspaceId, deletedAt])
+  @@map("task_tables")
+}
+
+// A column of a table. The title is not one: every row has it.
+model TaskProperty {
+  id       String    @id @default(cuid())
+  tableId  String    @map("table_id")
+  table    TaskTable @relation(fields: [tableId], references: [id], onDelete: Cascade)
+  name     String
+  type     String // text | number | select | multi_select | person | date | checkbox | url
+  options  Json? // select / multi_select: [{ id, name, color }]
+  position Float
+
+  @@index([tableId])
+  @@map("task_properties")
+}
+
+// A row. `values` maps property id -> value; a cell is written on its own key
+// (jsonb ||), so two people editing different cells of a row never clobber
+// each other.
+model TaskRow {
+  id        String    @id @default(cuid())
+  tableId   String    @map("table_id")
+  table     TaskTable @relation(fields: [tableId], references: [id], onDelete: Cascade)
+  title     String    @default("")
+  values    Json      @default("{}")
+  body      String    @default("") // small markdown subset, see renderMarkdown
+  // A subtask's parent row in the same table. One level only: a parent has
+  // no parent itself (lib/tablesData.ts checks it).
+  parentId  String?   @map("parent_id")
+  parent    TaskRow?  @relation("Subtasks", fields: [parentId], references: [id], onDelete: Cascade)
+  subtasks  TaskRow[] @relation("Subtasks")
+  position  Float
+  createdBy String    @map("created_by")
+  updatedBy String    @map("updated_by")
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  @@index([tableId, deletedAt, position])
+  @@index([parentId])
+  @@map("task_rows")
+}
+
+// A saved, team-shared way of looking at a table.
+model TaskView {
+  id       String    @id @default(cuid())
+  tableId  String    @map("table_id")
+  table    TaskTable @relation(fields: [tableId], references: [id], onDelete: Cascade)
+  name     String
+  layout   String // table | board | calendar
+  config   Json // ViewConfig in lib/tables.ts
+  position Float
+
+  @@index([tableId])
+  @@map("task_views")
 }

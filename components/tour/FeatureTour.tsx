@@ -8,22 +8,31 @@ import { messages, type Locale } from '@/lib/i18n';
 // The tour points at the real controls, page by page. A step whose control is
 // not on the page (no plan yet, a narrow screen) shows centred instead, so the
 // text is never lost.
-const STEPS: { key: string; path: '/' | '/office-hours'; target: string | null }[] = [
-  { key: 'tab', path: '/', target: '.tabs a[href^="/office-hours"]' },
+// path null: the step's control is on every page (the tabs).
+const ALL_STEPS: { key: string; path: '/' | '/office-hours' | null; target: string | null }[] = [
+  { key: 'tab', path: '/', target: '.sb-nav a[href^="/office-hours"]' },
   { key: 'week', path: '/office-hours', target: '.ohme' },
   { key: 'edit', path: '/office-hours', target: '.ohme a[href^="/office-hours/edit"]' },
   { key: 'excuse', path: '/office-hours', target: '.ohme-actions [data-excuse]' },
   { key: 'team', path: '/office-hours', target: '.ohgrid' },
   { key: 'slack', path: '/office-hours', target: null },
+  { key: 'tables', path: null, target: '.sb-nav a.sb-sec-title[href^="/tables"]' },
 ];
+
+// Steps added since an earlier tour: shown on their own to people who
+// finished that one.
+const NEW_SINCE: Record<string, string[]> = { 'office-hours-1': ['tables'] };
 
 export const TOUR_EVENT = 'activate:tour';
 const PAD = 6;
 
 type Box = { top: number; left: number; width: number; height: number };
 
-export function FeatureTour({ tourId, autoStart, locale }: { tourId: string; autoStart: boolean; locale: Locale }) {
+export function FeatureTour({ tourId, autoStart, seen, locale }: { tourId: string; autoStart: boolean; seen: string | null; locale: Locale }) {
   const t = messages(locale).tour;
+  const only = seen ? NEW_SINCE[seen] : undefined;
+  const [onlyNew, setOnlyNew] = useState(Boolean(autoStart && only));
+  const STEPS = onlyNew && only ? ALL_STEPS.filter((s) => only.includes(s.key)) : ALL_STEPS;
   const router = useRouter();
   const path = usePathname();
   const params = useSearchParams();
@@ -34,6 +43,7 @@ export function FeatureTour({ tourId, autoStart, locale }: { tourId: string; aut
   const card = useRef<HTMLDivElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
   const step = STEPS[index]!;
+  const count = STEPS.length;
 
   const close = useCallback(() => {
     setPhase('idle');
@@ -44,6 +54,7 @@ export function FeatureTour({ tourId, autoStart, locale }: { tourId: string; aut
   // Replay from the user menu.
   useEffect(() => {
     const start = () => {
+      setOnlyNew(false);
       setIndex(0);
       setPhase('step');
     };
@@ -54,8 +65,8 @@ export function FeatureTour({ tourId, autoStart, locale }: { tourId: string; aut
   // Go to the step's page, keeping the workspace.
   useEffect(() => {
     if (phase !== 'step') return;
-    const onPage = step.path === '/' ? path === '/' : path.startsWith(step.path);
-    if (!onPage) {
+    const onPage = step.path == null || (step.path === '/' ? path === '/' : path.startsWith(step.path));
+    if (!onPage && step.path) {
       setReady(false);
       const w = params.get('w');
       router.push(`${step.path}${w ? `?w=${encodeURIComponent(w)}` : ''}`);
@@ -65,7 +76,7 @@ export function FeatureTour({ tourId, autoStart, locale }: { tourId: string; aut
   // Find the control (it may render a moment after navigation) and follow it.
   useLayoutEffect(() => {
     if (phase !== 'step') return;
-    const onPage = step.path === '/' ? path === '/' : path.startsWith(step.path);
+    const onPage = step.path == null || (step.path === '/' ? path === '/' : path.startsWith(step.path));
     if (!onPage) return;
     let frame = 0;
     let tries = 0;
@@ -77,6 +88,11 @@ export function FeatureTour({ tourId, autoStart, locale }: { tourId: string; aut
     };
     const find = () => {
       el = step.target ? document.querySelector(step.target) : null;
+      // A control in the closed phone drawer is off screen: show the step centred.
+      if (el) {
+        const r = el.getBoundingClientRect();
+        if (r.right <= 0 || r.width === 0) el = null;
+      }
       if (step.target && !el && tries++ < 40) {
         frame = window.requestAnimationFrame(find);
         return;
@@ -112,12 +128,12 @@ export function FeatureTour({ tourId, autoStart, locale }: { tourId: string; aut
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') close();
       if (phase !== 'step') return;
-      if (e.key === 'ArrowRight' && index < STEPS.length - 1) setIndex((i) => i + 1);
+      if (e.key === 'ArrowRight' && index < count - 1) setIndex((i) => i + 1);
       if (e.key === 'ArrowLeft' && index > 0) setIndex((i) => i - 1);
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [phase, index, close]);
+  }, [phase, index, count, close]);
 
   if (phase === 'idle') return null;
 
@@ -125,8 +141,8 @@ export function FeatureTour({ tourId, autoStart, locale }: { tourId: string; aut
     return (
       <aside className="tour-intro" role="dialog" aria-labelledby="tour-intro-title" aria-describedby="tour-intro-body">
         <span className="tour-new" aria-hidden="true">{t.introKicker}</span>
-        <h2 id="tour-intro-title" className="tour-intro-title">{t.introTitle}</h2>
-        <p id="tour-intro-body">{t.introBody}</p>
+        <h2 id="tour-intro-title" className="tour-intro-title">{onlyNew ? t.introTitleNew : t.introTitle}</h2>
+        <p id="tour-intro-body">{onlyNew ? t.introBodyNew : t.introBody}</p>
         <div className="tour-actions">
           <button
             type="button"

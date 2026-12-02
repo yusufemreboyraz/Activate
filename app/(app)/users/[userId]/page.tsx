@@ -6,7 +6,8 @@ import { DayStrip, sessionSpan } from '@/components/brand/DayStrip';
 import { Heatmap } from '@/components/brand/Heatmap';
 import { Presence } from '@/components/brand/Presence';
 import { WeekBars } from '@/components/brand/WeekBars';
-import { DayNav } from '@/components/person/DayNav';
+import { DaySteps } from '@/components/person/DayNav';
+import { PageHeader } from '@/components/shell/PageHeader';
 import { ExcuseDelete } from '@/components/office/ExcuseDelete';
 import { OfficeChips } from '@/components/office/OfficeChips';
 import { formatRange, WEEKDAYS } from '@/lib/officeHours';
@@ -46,6 +47,7 @@ export default async function PersonPage({ params, searchParams }: Props) {
   const tp = t.person;
 
   const wsId = found.status.workspaceId;
+  const ws = found.viewer.workspaces.find((w) => w.id === wsId);
   const now = new Date();
   const today = dateStringInZone(now);
   const date = d && isDateString(d) && d <= today ? d : today;
@@ -71,18 +73,21 @@ export default async function PersonPage({ params, searchParams }: Props) {
 
   return (
     <>
-      <Link className="back" href={day.isToday ? `/?w=${wsId}` : `/?w=${wsId}&d=${date}`}><span className="arrow" aria-hidden="true">←</span> {tp.back}</Link>
-
-      <header className={`phead tone-${toneOf(userId)} is-${p.presence}`} style={{ ['--tile' as string]: `var(--tone-${toneOf(userId)})` }}>
-        <Avatar name={p.name} src={p.image} />
-        <h1>{p.name}</h1>
-        <div className="phead-meta">
-          <Presence value={p.presence} locale={locale} />
-          <span>{nowLine}</span>
-        </div>
-      </header>
-
-      <DayNav date={date} today={today} hrefFor={hrefFor} base={base} locale={locale} />
+      <div className={`phead-wrap tone-${toneOf(userId)} is-${p.presence}`} style={{ ['--tile' as string]: `var(--tone-${toneOf(userId)})` }}>
+        <PageHeader
+          kicker={ws && <span className="keep-case">{ws.name}</span>}
+          lead={<Avatar name={p.name} src={p.image} />}
+          title={p.name}
+          keepCase
+          sub={
+            <>
+              <Presence value={p.presence} locale={locale} />
+              <span>{nowLine}</span>
+            </>
+          }
+          actions={<DaySteps date={date} today={today} hrefFor={hrefFor} base={base} showDay locale={locale} />}
+        />
+      </div>
 
       <dl className="stats">
         <div className="stat is-main"><dt>{tp.total}</dt><dd className={`num${day.totalMs ? '' : ' zero'}`}>{f.durationShown(day.totalMs)}</dd></div>

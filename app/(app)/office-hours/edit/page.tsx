@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import type { Metadata } from 'next';
 import { PlanEditor } from '@/components/office/PlanEditor';
+import { PageHeader } from '@/components/shell/PageHeader';
 import { weeklyPlanOn } from '@/lib/officeHours';
 import { canEditPerson, getRemind, loadPlans, viewerUserId } from '@/lib/officeHoursData';
 import { getI18n } from '@/lib/locale';
@@ -45,11 +46,12 @@ export default async function EditOfficeHoursPage({ searchParams }: Props) {
 
   return (
     <>
-      <Link className="back" href={backHref}><span className="arrow" aria-hidden="true">←</span>{t.office.title}</Link>
+      <PageHeader
+        kicker={<Link href={backHref}>{t.office.title}</Link>}
+        title={isMine ? te.title : te.titleOther(name)}
+        titleId="edit-title"
+      />
       <section className="block" aria-labelledby="edit-title">
-        <div className="block-head">
-          <h1 id="edit-title" className="h2">{isMine ? te.title : te.titleOther(name)}</h1>
-        </div>
         <p className="lede">{te.desc}</p>
         <PlanEditor initial={initial} workspaceId={wsId} userId={userId} dayNames={dayNames} cancelHref={backHref} remind={remind} locale={locale} />
       </section>

@@ -3,8 +3,6 @@ import { redirect } from 'next/navigation';
 import type { Metadata } from 'next';
 import { Avatar } from '@/components/brand/Avatar';
 import { ExcuseDialog, type ExcuseChoice } from '@/components/office/ExcuseDialog';
-import { ReconnectNotice } from '@/components/office/ReconnectNotice';
-import { reconnectState } from '@/lib/reconnect';
 import { blockKey, OfficeChips, STATUS_MARK } from '@/components/office/OfficeChips';
 import { getExcuseChoices, getWorkspaceWeek, type PersonWeek } from '@/lib/dashboard';
 import { formatRange, type BlockDay, type BlockStatus, type DayOfficeHours, type OfficeSummary } from '@/lib/officeHours';
@@ -12,6 +10,7 @@ import { canEditPerson, viewerUserId } from '@/lib/officeHoursData';
 import { toneOf } from '@/lib/format';
 import type { Formatter, Locale, Messages } from '@/lib/i18n';
 import { getI18n } from '@/lib/locale';
+import { PageHeader } from '@/components/shell/PageHeader';
 import { prisma } from '@/lib/prisma';
 import { addDays, dateStringInZone, isDateString, startOfWeek } from '@/lib/time';
 import { getViewer, pickWorkspace } from '@/lib/viewer';
@@ -58,11 +57,10 @@ export default async function OfficeHoursPage({ searchParams }: Props) {
   const focus = params.u && params.u !== me && (await canEditPerson(viewer, params.u, wsId)) ? params.u : me;
   const canEdit = focus != null && (focus === me || (await canEditPerson(viewer, focus, wsId)));
 
-  const [week, choices, wsRow, reconnect] = await Promise.all([
+  const [week, choices, wsRow] = await Promise.all([
     getWorkspaceWeek(wsId, weekStart, now, viewer.email),
     focus && canEdit ? getExcuseChoices(wsId, focus, now) : Promise.resolve([]),
     prisma.workspace.findUnique({ where: { id: wsId }, select: { excuseChannelId: true } }),
-    reconnectState(wsId, viewer.email),
   ]);
   const focusRow = week.people.find((p) => p.userId === focus) ?? null;
   const isMine = focus === me;
@@ -87,17 +85,24 @@ export default async function OfficeHoursPage({ searchParams }: Props) {
 
   return (
     <>
-      <ReconnectNotice state={reconnect} workspaceId={wsId} locale={locale} />
-      <nav className="daynav" aria-label={to.weekNav}>
-        <Link className="daynav-btn" href={weekHref(addDays(weekStart, -7))} scroll={false} aria-label={to.prevWeek}>‹</Link>
-        <div className="daynav-date" aria-live="polite">
-          <b>{isThisWeek ? to.thisWeek : to.weekRange(f.dayMonth(weekStart), f.dayMonth(addDays(weekStart, 6)))}</b>
-          <span>{to.weekRange(f.dayMonth(weekStart), f.dayMonthYear(addDays(weekStart, 6)))}</span>
-        </div>
-        <Link className="daynav-btn" href={weekHref(addDays(weekStart, 7))} scroll={false} aria-label={to.nextWeek}>›</Link>
-        <span className="daynav-spacer" />
-        {!isThisWeek && <Link className="btn btn-ghost" href={weekHref(thisWeek)} scroll={false}>{to.goThisWeek}</Link>}
-      </nav>
+      <PageHeader
+        kicker={
+          <>
+            <span className="keep-case">{ws.name}</span>
+            <span className="dot" aria-hidden="true" />
+            <span>{to.title}</span>
+          </>
+        }
+        title={isThisWeek ? to.thisWeek : to.weekRange(f.dayMonth(weekStart), f.dayMonth(addDays(weekStart, 6)))}
+        sub={to.weekRange(f.dayMonth(weekStart), f.dayMonthYear(addDays(weekStart, 6)))}
+        actions={
+          <nav className="daysteps" aria-label={to.weekNav}>
+            <Link className="daynav-btn" href={weekHref(addDays(weekStart, -7))} scroll={false} aria-label={to.prevWeek}>‹</Link>
+            <Link className="daynav-btn" href={weekHref(addDays(weekStart, 7))} scroll={false} aria-label={to.nextWeek}>›</Link>
+            {!isThisWeek && <Link className="btn btn-ghost daysteps-today" href={weekHref(thisWeek)} scroll={false}>{to.goThisWeek}</Link>}
+          </nav>
+        }
+      />
 
       {params.saved && <p className="flash" role="status">{to.editor.saved}</p>}
       {params.sent && <p className="flash" role="status">{to.excuseForm.sent}</p>}

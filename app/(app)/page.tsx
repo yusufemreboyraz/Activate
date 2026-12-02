@@ -6,10 +6,9 @@ import { Presence } from '@/components/brand/Presence';
 import { Ticker } from '@/components/brand/Ticker';
 import { Fresh } from '@/components/live/Fresh';
 import { LiveStatus } from '@/components/live/LiveStatus';
-import { DayNav } from '@/components/person/DayNav';
+import { DaySteps, dayTitle } from '@/components/person/DayNav';
+import { PageHeader } from '@/components/shell/PageHeader';
 import { OfficeChips } from '@/components/office/OfficeChips';
-import { ReconnectNotice } from '@/components/office/ReconnectNotice';
-import { reconnectState } from '@/lib/reconnect';
 import { summarize, type BlockStatus } from '@/lib/officeHours';
 import { getWorkspaceDay, type PersonToday } from '@/lib/dashboard';
 import { toneOf } from '@/lib/format';
@@ -71,7 +70,7 @@ export default async function TodayPage({ searchParams }: Props) {
   const now = new Date();
   const todayDate = dateStringInZone(now);
   const date = params.d && isDateString(params.d) && params.d < todayDate ? params.d : todayDate;
-  const [today, reconnect] = await Promise.all([getWorkspaceDay(wsId, date, now, viewer.email), reconnectState(wsId, viewer.email)]);
+  const today = await getWorkspaceDay(wsId, date, now, viewer.email);
   const total = f.duration(today.totalMs);
   const liveCap = tt.liveCap(today.people.length, today.activeCount);
   const live = today.isToday;
@@ -92,22 +91,27 @@ export default async function TodayPage({ searchParams }: Props) {
 
   return (
     <>
-      <ReconnectNotice state={reconnect} workspaceId={wsId} locale={locale} />
-      <DayNav date={date} today={todayDate} hrefFor={hrefFor} base={base} label={tt.dayNav} locale={locale} />
+      <PageHeader
+        kicker={
+          <>
+            <span className="keep-case">{ws.name}</span>
+            <span className="dot" aria-hidden="true" />
+            {live ? <LiveStatus syncedAt={today.syncedAt?.toISOString() ?? null} locale={locale} /> : <span>{tt.summary}</span>}
+          </>
+        }
+        title={dayTitle(date, todayDate, locale).title}
+        sub={dayTitle(date, todayDate, locale).sub}
+        actions={<DaySteps date={date} today={todayDate} hrefFor={hrefFor} base={base} locale={locale} />}
+      />
 
-      <section className="hero" aria-labelledby="hero-title">
-        <p className="kicker">
-          <span className="keep-case">{ws.name}</span>
-          <span className="dot" aria-hidden="true" />
-          {live ? <LiveStatus syncedAt={today.syncedAt?.toISOString() ?? null} locale={locale} /> : <span>{tt.summary}</span>}
-        </p>
+      <section className="hero">
         {live ? (
           <>
-            <h1 id="hero-title" className="hero-num num">
+            <p className="hero-num num">
               <Fresh value={today.activeCount}>{today.activeCount}</Fresh>
               <span className="of">/{today.people.length}</span> <span className="word">{tt.word}</span>
               <span className="sr-only">{tt.srNow}</span>
-            </h1>
+            </p>
             <p className="hero-cap">
               {liveCap[0]}
               <b className="num"><Fresh value={total}>{total}</Fresh></b>{liveCap[1]}
@@ -115,10 +119,10 @@ export default async function TodayPage({ searchParams }: Props) {
           </>
         ) : (
           <>
-            <h1 id="hero-title" className="hero-num num">
+            <p className="hero-num num">
               <span className="sr-only">{tt.pastSr(f.dayMonth(date))}</span>
               {total}
-            </h1>
+            </p>
             <p className="hero-cap">
               {pastCap[0]}
               <b className="num">{total}</b>{pastCap[1]}
