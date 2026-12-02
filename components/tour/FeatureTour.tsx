@@ -10,13 +10,13 @@ import { messages, type Locale } from '@/lib/i18n';
 // text is never lost.
 // path null: the step's control is on every page (the tabs).
 const ALL_STEPS: { key: string; path: '/' | '/office-hours' | null; target: string | null }[] = [
-  { key: 'tab', path: '/', target: '.tabs a[href^="/office-hours"]' },
+  { key: 'tab', path: '/', target: '.sb-nav a[href^="/office-hours"]' },
   { key: 'week', path: '/office-hours', target: '.ohme' },
   { key: 'edit', path: '/office-hours', target: '.ohme a[href^="/office-hours/edit"]' },
   { key: 'excuse', path: '/office-hours', target: '.ohme-actions [data-excuse]' },
   { key: 'team', path: '/office-hours', target: '.ohgrid' },
   { key: 'slack', path: '/office-hours', target: null },
-  { key: 'tables', path: null, target: '.tabs a[href^="/tables"]' },
+  { key: 'tables', path: null, target: '.sb-nav a.sb-sec-title[href^="/tables"]' },
 ];
 
 // Steps added since an earlier tour: shown on their own to people who
@@ -88,6 +88,11 @@ export function FeatureTour({ tourId, autoStart, seen, locale }: { tourId: strin
     };
     const find = () => {
       el = step.target ? document.querySelector(step.target) : null;
+      // A control in the closed phone drawer is off screen: show the step centred.
+      if (el) {
+        const r = el.getBoundingClientRect();
+        if (r.right <= 0 || r.width === 0) el = null;
+      }
       if (step.target && !el && tries++ < 40) {
         frame = window.requestAnimationFrame(find);
         return;

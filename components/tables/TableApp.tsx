@@ -111,44 +111,47 @@ function TableHeader() {
   const back = `/tables${w ? `?w=${encodeURIComponent(w)}` : ''}`;
 
   return (
-    <header className="tb-head">
-      <Link className="back" href={back}>
-        <span className="arrow" aria-hidden="true">←</span>
-        {t.table.back}
-      </Link>
-      <div className="tb-head-row">
-        <button type="button" ref={iconBtn} className="tb-head-icon" aria-label={t.table.icon} onClick={() => setPop(pop === 'icon' ? null : 'icon')}>
-          {table.icon || '📄'}
-        </button>
+    <header className="ph tb-head">
+      <div className="ph-main">
+        <div className="ph-kicker">
+          <Link href={back}>{t.table.back}</Link>
+        </div>
+        <div className="ph-row">
+          <button type="button" ref={iconBtn} className="tb-head-icon" aria-label={t.table.icon} onClick={() => setPop(pop === 'icon' ? null : 'icon')}>
+            {table.icon || '📄'}
+          </button>
+          <input
+            className="ph-title keep-case tb-head-name"
+            value={name}
+            maxLength={LIMITS.name}
+            aria-label={t.table.name}
+            onChange={(e) => setName(e.target.value)}
+            onBlur={() => {
+              const n = name.replace(/\s+/g, ' ').trim();
+              if (!n) setName(table.name);
+              else if (n !== table.name) ops.updateTable({ name: n });
+            }}
+            onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+          />
+        </div>
         <input
-          className="tb-head-name"
-          value={name}
-          maxLength={LIMITS.name}
-          aria-label={t.table.name}
-          onChange={(e) => setName(e.target.value)}
-          onBlur={() => {
-            const n = name.replace(/\s+/g, ' ').trim();
-            if (!n) setName(table.name);
-            else if (n !== table.name) ops.updateTable({ name: n });
-          }}
+          className="tb-head-desc"
+          value={desc}
+          placeholder={t.table.description}
+          maxLength={LIMITS.description}
+          aria-label={t.table.description}
+          onChange={(e) => setDesc(e.target.value)}
+          onBlur={() => desc.trim() !== (table.description ?? '') && ops.updateTable({ description: desc.trim() || null })}
           onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
         />
-        {table.canDelete && (
+      </div>
+      {table.canDelete && (
+        <div className="ph-actions">
           <button type="button" ref={menuBtn} className="tb-more tb-head-menu" aria-label={t.table.menu} aria-haspopup="menu" onClick={() => setPop(pop === 'menu' ? null : 'menu')}>
             ⋯
           </button>
-        )}
-      </div>
-      <input
-        className="tb-head-desc"
-        value={desc}
-        placeholder={t.table.description}
-        maxLength={LIMITS.description}
-        aria-label={t.table.description}
-        onChange={(e) => setDesc(e.target.value)}
-        onBlur={() => desc.trim() !== (table.description ?? '') && ops.updateTable({ description: desc.trim() || null })}
-        onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-      />
+        </div>
+      )}
       {pop === 'icon' && (
         <Popover anchor={iconBtn.current} onClose={() => setPop(null)} label={t.table.icon}>
           <div className="tb-icons">

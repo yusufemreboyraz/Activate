@@ -2,6 +2,7 @@
 
 // Thin server actions for team tables. Each one checks the signed-in viewer
 // and hands over to lib/tablesData.ts, which checks access to the table.
+import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { getI18n } from '@/lib/locale';
 import type { Layout, Template } from '@/lib/tables';
@@ -34,6 +35,7 @@ export async function createTableAction(workspaceId: string, key: Template['key'
     views: t.tables.layouts,
   });
   if (!r.ok) return r;
+  revalidatePath('/', 'layout'); // the sidebar lists tables
   redirect(`/tables/${r.id}?w=${encodeURIComponent(workspaceId)}`);
 }
 
@@ -42,9 +44,17 @@ export async function reloadTable(tableId: string) {
   return e ? data.loadTable(e, tableId) : null;
 }
 
-export const updateTableAction = async (tableId: string, patch: { name?: string; icon?: string | null; description?: string | null }) =>
-  run((e) => data.updateTable(e, tableId, patch));
-export const deleteTableAction = async (tableId: string) => run((e) => data.deleteTable(e, tableId));
+// Name, icon and deletion show in the sidebar, so these refresh the layout.
+export async function updateTableAction(tableId: string, patch: { name?: string; icon?: string | null; description?: string | null }) {
+  const r = await run((e) => data.updateTable(e, tableId, patch));
+  if (r.ok && (patch.name !== undefined || patch.icon !== undefined)) revalidatePath('/', 'layout');
+  return r;
+}
+export async function deleteTableAction(tableId: string) {
+  const r = await run((e) => data.deleteTable(e, tableId));
+  if (r.ok) revalidatePath('/', 'layout');
+  return r;
+}
 
 export const addPropertyAction = async (tableId: string, input: { name: string; type: string; after?: string }) =>
   run((e) => data.addProperty(e, tableId, input));

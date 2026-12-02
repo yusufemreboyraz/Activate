@@ -9,7 +9,8 @@ import { useConfirm } from './Confirm';
 import { Popover } from './Popover';
 
 // "New table": pick a template; the table opens once it exists.
-export function NewTable({ workspaceId, locale, inline = false }: { workspaceId: string; locale: Locale; inline?: boolean }) {
+// `compact`: a small "+" (the sidebar's Tables heading).
+export function NewTable({ workspaceId, locale, inline = false, compact = false }: { workspaceId: string; locale: Locale; inline?: boolean; compact?: boolean }) {
   const t = messages(locale).tables;
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -26,7 +27,7 @@ export function NewTable({ workspaceId, locale, inline = false }: { workspaceId:
         <li key={tpl.key}>
           <button type="button" className="tb-template" disabled={pending} onClick={() => create(tpl.key)}>
             <span className="tb-template-icon" aria-hidden="true">{tpl.icon}</span>
-            <span className="tb-template-name">{t.templates[tpl.key].name}</span>
+            <span className="tb-template-name">{'label' in t.templates[tpl.key] ? (t.templates[tpl.key] as { label: string }).label : t.templates[tpl.key].name}</span>
             <span className="tb-template-desc">{t.templates[tpl.key].desc}</span>
           </button>
         </li>
@@ -42,11 +43,17 @@ export function NewTable({ workspaceId, locale, inline = false }: { workspaceId:
     );
   return (
     <>
-      <button type="button" ref={btn} className="btn btn-pop" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-        + {t.newTable}
-      </button>
+      {compact ? (
+        <button type="button" ref={btn} className="sb-plus" aria-label={t.newTable} title={t.newTable} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+          +
+        </button>
+      ) : (
+        <button type="button" ref={btn} className="btn btn-pop" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+          + {t.newTable}
+        </button>
+      )}
       {open && (
-        <Popover anchor={btn.current} onClose={() => setOpen(false)} align="end" label={t.pickTemplate} className="tb-pop-templates">
+        <Popover anchor={btn.current} onClose={() => setOpen(false)} align={compact ? 'start' : 'end'} label={t.pickTemplate} className="tb-pop-templates">
           <p className="tb-menu-title">{t.pickTemplate}</p>
           {list}
           {error && <p className="formerr" role="alert">{error}</p>}

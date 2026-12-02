@@ -3,6 +3,7 @@
 import { redirect, unstable_rethrow } from 'next/navigation';
 import { signIn, signOut } from '@/auth';
 import { prisma } from '@/lib/prisma';
+import { sidebarPeople } from '@/lib/sidebar';
 import { getViewer } from '@/lib/viewer';
 
 export async function signInWithSlack(formData: FormData) {
@@ -33,4 +34,11 @@ export async function markTourSeen(tourId: string) {
 
 export async function signOutAction() {
   await signOut({ redirectTo: '/signin' });
+}
+
+// Live presence for the sidebar's team list, between page renders.
+export async function presenceAction(workspaceId: string) {
+  const viewer = await getViewer();
+  if (!viewer || !viewer.workspaces.some((w) => w.id === workspaceId)) return null;
+  return sidebarPeople(workspaceId);
 }

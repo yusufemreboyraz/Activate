@@ -6,7 +6,8 @@ import { Avatar } from '@/components/brand/Avatar';
 import { TOUR_EVENT } from '@/components/tour/FeatureTour';
 import { messages, type Locale } from '@/lib/i18n';
 
-export function UserMenu({ name, email, image, isAdmin, locale }: { name: string; email: string; image: string | null; isAdmin: boolean; locale: Locale }) {
+// `up`: opens above the button (at the foot of the sidebar).
+export function UserMenu({ name, email, image, isAdmin, locale, up = false }: { name: string; email: string; image: string | null; isAdmin: boolean; locale: Locale; up?: boolean }) {
   const t = messages(locale);
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -25,11 +26,11 @@ export function UserMenu({ name, email, image, isAdmin, locale }: { name: string
   const first = name.split(/\s+/)[0] ?? name;
 
   return (
-    <div className="menu" ref={ref}>
+    <div className={`menu${up ? ' is-up' : ''}`} ref={ref}>
       <button ref={btn} type="button" className="menu-btn" aria-expanded={open} aria-controls={id} onClick={() => setOpen((v) => !v)}>
         <Avatar name={name} src={image} />
-        <span>{first}</span>
-        <span aria-hidden="true">{open ? '▴' : '▾'}</span>
+        <span className="menu-name">{up ? name : first}</span>
+        <span aria-hidden="true">{open === !up ? '▴' : '▾'}</span>
       </button>
       {open && (
         <div className="menu-pop" id={id}>

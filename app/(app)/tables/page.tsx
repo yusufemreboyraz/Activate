@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import type { Metadata } from 'next';
+import { PageHeader } from '@/components/shell/PageHeader';
 import { NewTable, TableCardMenu } from '@/components/tables/TableList';
 import { getI18n } from '@/lib/locale';
 import { listTables } from '@/lib/tablesData';
@@ -32,12 +33,15 @@ export default async function TablesPage({ searchParams }: Props) {
   };
 
   return (
+    <>
+    <PageHeader
+      kicker={<span className="keep-case">{viewer.workspaces.find((w) => w.id === wsId)?.name}</span>}
+      title={tt.title}
+      titleId="tables-title"
+      sub={tt.lede}
+      actions={<NewTable workspaceId={wsId} locale={locale} />}
+    />
     <section className="block tb-list" aria-labelledby="tables-title">
-      <div className="block-head">
-        <h1 id="tables-title" className="h2">{tt.title}</h1>
-        <NewTable workspaceId={wsId} locale={locale} />
-      </div>
-      <p className="lede">{tt.lede}</p>
       {tables.length === 0 ? (
         <div className="tb-list-empty">
           <h2 className="h3">{tt.emptyTitle}</h2>
@@ -63,5 +67,6 @@ export default async function TablesPage({ searchParams }: Props) {
         </ul>
       )}
     </section>
+    </>
   );
 }
