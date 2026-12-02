@@ -14,7 +14,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const viewer = await getViewer();
   if (!viewer) redirect('/signin');
   const [locale, prefs] = await Promise.all([getLocale(), prisma.viewerPrefs.findUnique({ where: { email: viewer.email } })]);
-  const tourId = 'office-hours-1';
+  const tourId = 'tables-1';
   const hasTeam = viewer.workspaces.length > 0;
   return (
     <div className="shell">
@@ -29,7 +29,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       </main>
       {hasTeam && (
         <Suspense fallback={null}>
-          <FeatureTour tourId={tourId} autoStart={prefs?.tourSeen !== tourId} locale={locale} />
+          <FeatureTour tourId={tourId} autoStart={prefs?.tourSeen !== tourId} seen={prefs?.tourSeen ?? null} locale={locale} />
         </Suspense>
       )}
       <Footer />

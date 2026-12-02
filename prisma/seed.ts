@@ -129,9 +129,106 @@ async function seedOfficeHours(workspaceId: string, p: Person, nowMs: number) {
   if (p.id === 'U_DEV_ELIF') await excuse(1, 'Exam in the morning');
 }
 
+// Example team tables: a launch task list in Northwind and a content calendar
+// in Acme, with rows around today so the board and calendar have something on.
+function isoDay(daysFromNow: number): string {
+  return new Date(localMidnight(-daysFromNow) + TZ_OFFSET_MIN * MIN + 12 * 60 * MIN).toISOString().slice(0, 10);
+}
+
+async function seedTables() {
+  const tasks = await prisma.taskTable.create({
+    data: { workspaceId: 'T_DEV_NORTHWIND', name: 'Launch', icon: '🚀', description: 'Everything left before the public beta.', position: 1024, createdBy: 'maya@example.com' },
+  });
+  const status = await prisma.taskProperty.create({
+    data: {
+      tableId: tasks.id, name: 'Status', type: 'select', position: 1024,
+      options: [{ id: 'todo', name: 'To do', color: 'grey' }, { id: 'doing', name: 'Doing', color: 'blue' }, { id: 'done', name: 'Done', color: 'green' }],
+    },
+  });
+  const owner = await prisma.taskProperty.create({ data: { tableId: tasks.id, name: 'Owner', type: 'person', position: 2048, options: [] } });
+  const due = await prisma.taskProperty.create({ data: { tableId: tasks.id, name: 'Due date', type: 'date', position: 3072, options: [] } });
+  const criteria = await prisma.taskProperty.create({ data: { tableId: tasks.id, name: 'Done criteria', type: 'text', position: 4096, options: [] } });
+  const area = await prisma.taskProperty.create({
+    data: {
+      tableId: tasks.id, name: 'Area', type: 'multi_select', position: 5120,
+      options: [{ id: 'web', name: 'Web', color: 'pink' }, { id: 'api', name: 'API', color: 'purple' }, { id: 'ops', name: 'Ops', color: 'orange' }],
+    },
+  });
+  const taskRows: [string, string, string[], number | null, string, string[], string?][] = [
+    ['Pricing page copy', 'doing', ['U_DEV_AYSE'], 1, 'Reviewed by two people', ['web']],
+    ['Sign-in with Slack on mobile', 'todo', ['U_DEV_MERT'], 3, 'Works on iOS and Android', ['web', 'api'], '- [x] Repro on iOS\n- [ ] Fix redirect\n- [ ] Test on Android'],
+    ['Rate limits for the public API', 'todo', ['U_DEV_DENIZ', 'U_DEV_MERT'], 6, '429 with Retry-After', ['api']],
+    ['Status page', 'done', ['U_DEV_IREM'], -2, 'Linked from the footer', ['ops']],
+    ['Backup restore drill', 'doing', ['U_DEV_CAN'], 0, 'Restore under 30 minutes', ['ops']],
+    ['Launch post', 'todo', ['U_DEV_AYSE'], 9, '', ['web'], '# Outline\n1. Why we built it\n2. What it does\n3. **Pricing**\n\nDraft: https://example.com/draft'],
+    ['Onboarding emails', 'todo', [], null, '', []],
+  ];
+  let pos = 0;
+  for (const [title, st, people, d, crit, areas, body] of taskRows) {
+    const values: Record<string, unknown> = { [status.id]: st };
+    if (people.length) values[owner.id] = people;
+    if (d !== null) values[due.id] = isoDay(d);
+    if (crit) values[criteria.id] = crit;
+    if (areas.length) values[area.id] = areas;
+    await prisma.taskRow.create({
+      data: { tableId: tasks.id, title, values: values as object, body: body ?? '', position: (pos += 1024), createdBy: 'maya@example.com', updatedBy: 'leo@example.com' },
+    });
+  }
+  await prisma.taskView.createMany({
+    data: [
+      { tableId: tasks.id, name: 'Table', layout: 'table', position: 1024, config: { sort: [{ prop: due.id, dir: 'asc' }], filters: [], hidden: [], widths: {} } },
+      { tableId: tasks.id, name: 'Board', layout: 'board', position: 2048, config: { sort: [], filters: [], hidden: [criteria.id], widths: {}, groupBy: status.id } },
+      { tableId: tasks.id, name: 'Calendar', layout: 'calendar', position: 3072, config: { sort: [], filters: [], hidden: [], widths: {}, dateProp: due.id } },
+    ],
+  });
+
+  const content = await prisma.taskTable.create({
+    data: { workspaceId: 'T_DEV_ACME', name: 'Content calendar', icon: '🗓️', position: 1024, createdBy: 'zoe@example.com' },
+  });
+  const cStatus = await prisma.taskProperty.create({
+    data: {
+      tableId: content.id, name: 'Status', type: 'select', position: 1024,
+      options: [{ id: 'idea', name: 'Idea', color: 'grey' }, { id: 'draft', name: 'Drafting', color: 'yellow' }, { id: 'sched', name: 'Scheduled', color: 'blue' }, { id: 'pub', name: 'Published', color: 'green' }],
+    },
+  });
+  const channel = await prisma.taskProperty.create({
+    data: {
+      tableId: content.id, name: 'Channel', type: 'multi_select', position: 2048,
+      options: [{ id: 'ig', name: 'Instagram', color: 'pink' }, { id: 'x', name: 'X', color: 'grey' }, { id: 'li', name: 'LinkedIn', color: 'blue' }, { id: 'yt', name: 'YouTube', color: 'orange' }],
+    },
+  });
+  const publish = await prisma.taskProperty.create({ data: { tableId: content.id, name: 'Publish date', type: 'date', position: 3072, options: [] } });
+  const cOwner = await prisma.taskProperty.create({ data: { tableId: content.id, name: 'Owner', type: 'person', position: 4096, options: [] } });
+  const link = await prisma.taskProperty.create({ data: { tableId: content.id, name: 'Link', type: 'url', position: 5120, options: [] } });
+  const posts: [string, string, string[], number | null, string, string?][] = [
+    ['Workshop recap reel', 'pub', ['ig'], -3, 'U_DEV_ELIF', 'https://example.com/reel'],
+    ['Weekly thread: 5 tools we use', 'sched', ['x', 'li'], 1, 'U_DEV_ZEYNEP'],
+    ['Student story: first hackathon', 'draft', ['ig', 'yt'], 4, 'U_DEV_NAZ'],
+    ['Event announcement', 'sched', ['ig', 'x', 'li'], 7, 'U_DEV_ZEYNEP'],
+    ['Behind the scenes', 'idea', ['ig'], null, 'U_DEV_BURAK'],
+    ['Newsletter #12', 'draft', ['li'], 11, 'U_DEV_SELIN'],
+  ];
+  pos = 0;
+  for (const [title, st, ch, d, who, url] of posts) {
+    const values: Record<string, unknown> = { [cStatus.id]: st, [channel.id]: ch, [cOwner.id]: [who] };
+    if (d !== null) values[publish.id] = isoDay(d);
+    if (url) values[link.id] = url;
+    await prisma.taskRow.create({
+      data: { tableId: content.id, title, values: values as object, position: (pos += 1024), createdBy: 'zoe@example.com', updatedBy: 'zoe@example.com' },
+    });
+  }
+  await prisma.taskView.createMany({
+    data: [
+      { tableId: content.id, name: 'Calendar', layout: 'calendar', position: 1024, config: { sort: [], filters: [], hidden: [], widths: {}, dateProp: publish.id } },
+      { tableId: content.id, name: 'Board', layout: 'board', position: 2048, config: { sort: [], filters: [], hidden: [], widths: {}, groupBy: cStatus.id } },
+      { tableId: content.id, name: 'Table', layout: 'table', position: 3072, config: { sort: [{ prop: publish.id, dir: 'asc' }], filters: [], hidden: [], widths: {} } },
+    ],
+  });
+}
+
 async function main() {
   const nowMs = Date.now();
-  await prisma.$executeRawUnsafe('TRUNCATE TABLE activity_sessions, user_statuses, slack_workspaces, cron_locks, office_hour_blocks, office_hour_excuses, office_hour_reminders, office_hour_prefs, viewer_prefs RESTART IDENTITY CASCADE');
+  await prisma.$executeRawUnsafe('TRUNCATE TABLE activity_sessions, user_statuses, slack_workspaces, cron_locks, office_hour_blocks, office_hour_excuses, office_hour_reminders, office_hour_prefs, viewer_prefs, task_tables, task_properties, task_rows, task_views RESTART IDENTITY CASCADE');
 
   const viewer = process.env.SEED_VIEWER_EMAIL?.toLowerCase();
 
@@ -185,6 +282,7 @@ async function main() {
       await seedOfficeHours(ws.id, p, nowMs);
     }
   }
+  await seedTables();
   console.log('Seeded', WORKSPACES.map((w) => `${w.name} (${w.people.length})`).join(', '));
 }
 
