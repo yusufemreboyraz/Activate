@@ -153,9 +153,10 @@ describe('dueReminders', () => {
   const base = { plans, excused: new Set<string>(), muted: new Set<string>(), sent: new Set<string>(), today: '2026-11-30' };
   const people = [{ userId: 'U1', presence: 'away' }];
 
-  it('picks a block starting within ten minutes, once', () => {
+  it('picks a block starting within fifteen minutes, once', () => {
     expect(dueReminders({ ...base, people, nowMin: h(14) - 8 })).toHaveLength(1);
-    expect(dueReminders({ ...base, people, nowMin: h(14) - 12 })).toHaveLength(0); // too early
+    expect(dueReminders({ ...base, people, nowMin: h(14) - 15 })).toHaveLength(1); // the 15th minute counts
+    expect(dueReminders({ ...base, people, nowMin: h(14) - 16 })).toHaveLength(0); // too early
     expect(dueReminders({ ...base, people, nowMin: h(14) })).toHaveLength(0); // already started
     expect(dueReminders({ ...base, people, nowMin: h(14) - 8, sent: new Set(['U1|840']) })).toHaveLength(0);
   });
@@ -370,7 +371,7 @@ describe('sendDueReminders', () => {
     await sendDueReminders(now);
     const dms = calls.filter((c) => c.kind === 'postMessage' && c.args[0] === 'U1');
     expect(dms).toHaveLength(1);
-    expect(String(dms[0]!.args[1])).toContain('Ofis saatin 10 dakika içinde başlıyor: 14:00–16:00');
+    expect(String(dms[0]!.args[1])).toContain('Ofis saatin 15 dakika içinde başlıyor: 14:00–16:00');
     // The admin has no plan, so no DM.
     expect(calls.filter((c) => c.kind === 'postMessage' && c.args[0] === 'U9')).toHaveLength(0);
   });

@@ -245,7 +245,7 @@ body::before {
 .strip-plan.is-done { background: var(--active); }
 .strip-plan.is-partial { background: var(--tone-4); }
 .strip-plan.is-missed { background: var(--danger); }
-.strip-plan.is-live { background: var(--now); }
+.strip-plan.is-live { background: var(--live); }
 .strip-plan.is-upcoming { border-style: dashed; background: color-mix(in srgb, var(--active) 35%, var(--bg)); }
 .strip-axis { position: relative; display: block; height: 14px; }
 .strip-hour, .strip-nowtag { position: absolute; top: 0; transform: translateX(-50%); font-size: 10px; font-weight: 800; line-height: 14px; color: var(--ink-2); white-space: nowrap; }
@@ -438,7 +438,7 @@ a.hc:hover { transform: scale(1.6) rotate(8deg); z-index: 2; box-shadow: 0 0 0 2
   font-weight: 800; font-size: 10.5px; letter-spacing: .07em; text-transform: uppercase; white-space: nowrap;
 }
 .oh-st.is-done { background: var(--active); color: var(--active-ink); transform: rotate(-2deg); }
-.oh-st.is-live { background: var(--now); color: var(--ink); }
+.oh-st.is-live { background: var(--live); color: var(--ink); }
 .oh-st.is-partial { background: var(--tone-4); color: var(--ink); }
 .oh-st.is-missed { background: var(--danger); color: var(--bg); transform: rotate(2deg); }
 .oh-st.is-excused { background: var(--bg-2); color: var(--ink); border-style: dashed; }
@@ -514,7 +514,7 @@ a.hc:hover { transform: scale(1.6) rotate(8deg); z-index: 2; box-shadow: 0 0 0 2
 .ohm { display: flex; align-items: center; justify-content: center; gap: 4px; padding: 2px 4px; border: 1.5px solid var(--ink); font-size: 11px; font-weight: 800; white-space: nowrap; overflow: hidden; }
 .ohm-m { font-size: 11px; line-height: 1; font-family: var(--font-text), "Apple Symbols", "Segoe UI Symbol", sans-serif; }
 .ohm.is-done { background: var(--active); }
-.ohm.is-live { background: var(--now); }
+.ohm.is-live { background: var(--live); }
 .ohm.is-partial { background: var(--tone-4); }
 .ohm.is-missed { background: var(--danger); color: var(--bg); }
 .ohm.is-excused { background: repeating-linear-gradient(135deg, var(--bg-2) 0 3px, var(--bg) 3px 6px); border-style: dashed; }

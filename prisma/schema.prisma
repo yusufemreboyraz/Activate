@@ -174,7 +174,7 @@ model OfficeHourReminder {
 // Per-person office hour settings.
 model OfficeHourPrefs {
   userId String  @id @map("user_id")
-  remind Boolean @default(true) // Slack DM 10 minutes before each office hour
+  remind Boolean @default(true) // Slack DM 15 minutes before each office hour
 
   @@map("office_hour_prefs")
 }
