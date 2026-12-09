@@ -17,6 +17,7 @@
   --active-ink: #111111;
   --away: #8a8577;
   --now: #ff5fa2;
+  --live: var(--tone-1); /* an office hour under way ("sürüyor") */
   --danger: #e0342a;
 
   --tone-0: #ff5fa2;

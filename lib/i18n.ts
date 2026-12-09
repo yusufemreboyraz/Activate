@@ -323,7 +323,7 @@ const tr = {
       saving: 'Kaydediliyor…',
       cancel: 'Vazgeç',
       saved: 'Kaydedildi. Yeni saatler bugünden itibaren geçerli.',
-      remind: 'Her ofis saatimden 10 dakika önce Slack’ten hatırlat (zaten aktifsem ya da mazeret yazdıysam gelmez)',
+      remind: 'Her ofis saatimden 15 dakika önce Slack’ten hatırlat (zaten aktifsem ya da mazeret yazdıysam gelmez)',
       errors: {
         step: 'Saatler 15 dakikalık adımlarla girilmeli.',
         range: 'Bitiş saati başlangıçtan sonra olmalı.',
@@ -582,7 +582,7 @@ const tr = {
     steps: {
       tab: ['Ofis saatleri burada', 'Haftalık ofis saatlerini bir kez gir. Activate Slack’teki aktifliğine bakar ve her birini yapıldı, kısmen ya da yapılmadı diye kendisi işaretler.'],
       week: ['Senin haftan', 'Her ofis saatinin durumu burada. Bloğun %90’ında aktifsen yapıldı sayılır; plan dışında çalıştığın süre de ayrıca yazar.'],
-      edit: ['Saatlerini buradan gir', 'Her güne istediğin kadar saat ekleyebilirsin; hafta içi ve hafta sonu farklı olabilir. Ofis saatinden 10 dakika önce gelen Slack hatırlatmasını da bu sayfadan kapatırsın.'],
+      edit: ['Saatlerini buradan gir', 'Her güne istediğin kadar saat ekleyebilirsin; hafta içi ve hafta sonu farklı olabilir. Ofis saatinden 15 dakika önce gelen Slack hatırlatmasını da bu sayfadan kapatırsın.'],
       excuse: ['Yapamayacaksan mazeret yaz', 'Birden fazla saati seçip tek mazeret yazabilirsin; önceden de olur, sonradan da. Ekip görür, istersen Slack kanalına da düşer.'],
       team: ['Ekibin haftası', 'Kim hangi ofis saatini yaptı, bir bakışta. Bir güne tıklayınca o günün ayrıntısı açılır.'],
       slack: ['Slack’ten de olur', 'Slack’te /activate mazeret yaz: aynı pencere açılır, saatlerini seçip mazeretini yazarsın. /activate yardım tüm komutları gösterir.'],
@@ -832,7 +832,7 @@ const enMessages: Messages = {
       saving: 'Saving…',
       cancel: 'Cancel',
       saved: 'Saved. The new hours apply from today.',
-      remind: 'Remind me on Slack 10 minutes before each office hour (not if I am already active or have an excuse)',
+      remind: 'Remind me on Slack 15 minutes before each office hour (not if I am already active or have an excuse)',
       errors: {
         step: 'Use 15-minute steps.',
         range: 'The end must be after the start.',
@@ -1091,7 +1091,7 @@ const enMessages: Messages = {
     steps: {
       tab: ['Office hours live here', 'Enter your weekly office hours once. Activate looks at your Slack activity and marks each one done, partly done or missed by itself.'],
       week: ['Your week', 'The state of every office hour. Being active for 90% of one counts as done; time worked outside the plan is shown too.'],
-      edit: ['Enter your hours here', 'Add as many hours to a day as you like; weekdays and weekends can differ. The Slack reminder 10 minutes before an office hour is turned off on this page too.'],
+      edit: ['Enter your hours here', 'Add as many hours to a day as you like; weekdays and weekends can differ. The Slack reminder 15 minutes before an office hour is turned off on this page too.'],
       excuse: ['Can’t make it? Add an excuse', 'Pick several hours and write one reason, ahead of time or after. The team sees it, and it can go to the Slack channel as well.'],
       team: ['The team’s week', 'Who did which office hour, at a glance. Click a day to open its details.'],
       slack: ['Works from Slack too', 'Type /activate mazeret in Slack: the same window opens, pick your hours and write the reason. /activate yardım lists every command.'],

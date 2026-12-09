@@ -16,7 +16,7 @@ export const EXCUSE_CALLBACK = 'office_excuse';
 export const EXCUSE_ACTION = 'excuse_open';
 // A reminder goes out once, during the cron run that falls in this many
 // minutes before the office hour starts.
-export const REMIND_BEFORE_MIN = 10;
+export const REMIND_BEFORE_MIN = 15;
 
 const t = messages('tr');
 const f = formatter('tr');
