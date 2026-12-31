@@ -14,6 +14,8 @@ import {
   cleanOptions,
   coerce,
   convertColumn,
+  doneProp,
+  doneValue,
   emptyConfig,
   hasOptions,
   isEmpty,
@@ -452,8 +454,16 @@ export async function createRow(
   }
   const title = typeof input.title === 'string' ? input.title.trim() : '';
   if (title.length > LIMITS.text) return fail('invalid');
-  const values = cleanValues(await propertiesOf(tableId), input.values);
+  const props = await propertiesOf(tableId);
+  const values = cleanValues(props, input.values);
   if (!values) return fail('invalid');
+  // A subtask starts in the first option that is not done ("To do"), so its
+  // status is never blank unless someone clears it.
+  const status = parentId ? doneProp(props) : null;
+  if (status && values[status.id] === undefined) {
+    const todo = doneValue(status, false);
+    if (todo) values[status.id] = todo;
+  }
   const count = await prisma.taskRow.count({ where: { tableId, deletedAt: null } });
   if (count >= LIMITS.rows) return fail('limit');
   let position: number;
