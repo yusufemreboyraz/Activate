@@ -261,6 +261,24 @@ describe('subtasks', () => {
     expect(rows.filter((r) => r.parentId === p.id).map((r) => r.title)).toEqual(['Copy', 'Design']);
   });
 
+  it('starts a subtask as to do, unless a status is given or no column has one', async () => {
+    const { t, p, a } = await family();
+    const [status, , due] = t.properties;
+    expect(p.values).toEqual({});
+    expect(a.values).toEqual({ [status.id]: 'status0' });
+    const doing = await createRow(maya, t.id, { title: 'Doing', parentId: p.id, values: { [status.id]: 'status1' } });
+    const dated = await createRow(maya, t.id, { title: 'Dated', parentId: p.id, values: { [due.id]: '2026-12-10' } });
+    if (!doing.ok || !dated.ok) throw new Error();
+    expect(doing.row.values).toEqual({ [status.id]: 'status1' });
+    expect(dated.row.values).toEqual({ [status.id]: 'status0', [due.id]: '2026-12-10' });
+    await setCell(maya, a.id, status.id, null);
+    expect((await loadTable(maya, t.id))!.rows.find((r) => r.id === a.id)!.values).toEqual({});
+    await deleteProperty(maya, status.id);
+    const plain = await createRow(maya, t.id, { title: 'Plain', parentId: p.id });
+    if (!plain.ok) throw new Error();
+    expect(plain.row.values).toEqual({});
+  });
+
   it('moves rows in and out, refusing a second level', async () => {
     const { t, p, a } = await family();
     const solo = await createRow(maya, t.id, { title: 'Solo' });
