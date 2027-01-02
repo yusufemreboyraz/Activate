@@ -15,7 +15,7 @@ import { toneOf } from '@/lib/format';
 import { stripWindow } from '@/lib/stripWindow';
 import type { Formatter, Messages } from '@/lib/i18n';
 import { getI18n } from '@/lib/locale';
-import { getViewer, pickWorkspace } from '@/lib/viewer';
+import { getViewer, openWorkspace, pickWorkspace } from '@/lib/viewer';
 import { dateStringInZone, isDateString } from '@/lib/time';
 import { signOutAction } from '@/app/actions';
 
@@ -27,7 +27,8 @@ export async function generateMetadata({ searchParams }: Props): Promise<Metadat
   const viewer = await getViewer();
   const { w } = await searchParams;
   const { t } = await getI18n();
-  const ws = viewer?.workspaces.find((x) => x.id === pickWorkspace(viewer, w));
+  const wsId = viewer && (await pickWorkspace(viewer, w));
+  const ws = viewer?.workspaces.find((x) => x.id === wsId);
   return { title: ws ? `${t.meta.team} · ${ws.name}` : t.meta.team };
 }
 
@@ -48,7 +49,7 @@ export default async function TodayPage({ searchParams }: Props) {
   const params = await searchParams;
   const { locale, t, f } = await getI18n();
   const tt = t.team;
-  const wsId = pickWorkspace(viewer, params.w);
+  const wsId = await openWorkspace(viewer, '/', params);
 
   if (!wsId) {
     return (

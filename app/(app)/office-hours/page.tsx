@@ -13,7 +13,7 @@ import { getI18n } from '@/lib/locale';
 import { PageHeader } from '@/components/shell/PageHeader';
 import { prisma } from '@/lib/prisma';
 import { addDays, dateStringInZone, isDateString, startOfWeek } from '@/lib/time';
-import { getViewer, pickWorkspace } from '@/lib/viewer';
+import { getViewer, openWorkspace } from '@/lib/viewer';
 
 export const dynamic = 'force-dynamic';
 
@@ -43,7 +43,7 @@ export default async function OfficeHoursPage({ searchParams }: Props) {
   const params = await searchParams;
   const { locale, t, f } = await getI18n();
   const to = t.office;
-  const wsId = pickWorkspace(viewer, params.w);
+  const wsId = await openWorkspace(viewer, '/office-hours', params);
   if (!wsId) redirect('/');
   const ws = viewer.workspaces.find((w) => w.id === wsId)!;
 
