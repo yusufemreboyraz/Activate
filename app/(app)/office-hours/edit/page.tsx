@@ -8,7 +8,7 @@ import { canEditPerson, getRemind, loadPlans, viewerUserId } from '@/lib/officeH
 import { getI18n } from '@/lib/locale';
 import { prisma } from '@/lib/prisma';
 import { addDays, dateStringInZone, startOfWeek } from '@/lib/time';
-import { getViewer, pickWorkspace } from '@/lib/viewer';
+import { getViewer, openWorkspace } from '@/lib/viewer';
 
 export const dynamic = 'force-dynamic';
 
@@ -24,7 +24,7 @@ export default async function EditOfficeHoursPage({ searchParams }: Props) {
   const params = await searchParams;
   const { locale, t, f } = await getI18n();
   const te = t.office.editor;
-  const wsId = pickWorkspace(viewer, params.w);
+  const wsId = await openWorkspace(viewer, '/office-hours/edit', params);
   if (!wsId) redirect('/');
 
   const me = await viewerUserId(viewer.email, wsId);

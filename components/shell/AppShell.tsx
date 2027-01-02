@@ -13,6 +13,7 @@ import { NewTable } from '@/components/tables/TableList';
 import { messages, type Locale } from '@/lib/i18n';
 import type { SidebarPerson, SidebarWorkspace } from '@/lib/sidebar';
 import { SIDEBAR_COOKIE } from '@/lib/sidebarCookie';
+import { chooseWorkspace, WORKSPACE_COOKIE } from '@/lib/workspaceChoice';
 import { CommandPalette, PALETTE_EVENT } from './CommandPalette';
 
 const TEAM_SHOWN = 12;
@@ -28,6 +29,7 @@ export function AppShell({
   account,
   locale,
   collapsed: initialCollapsed,
+  remembered,
   baseUrl,
   children,
 }: {
@@ -35,13 +37,17 @@ export function AppShell({
   account: Account;
   locale: Locale;
   collapsed: boolean;
+  remembered: string | null;
   baseUrl: string;
   children: ReactNode;
 }) {
   const t = messages(locale).shell;
   const path = usePathname();
   const params = useSearchParams();
-  const ws = workspaces.find((w) => w.id === params.get('w')) ?? workspaces[0] ?? null;
+  const inAddress = params.get('w');
+  const [last, setLast] = useState(remembered);
+  const wsId = chooseWorkspace(workspaces, inAddress, last);
+  const ws = workspaces.find((w) => w.id === wsId) ?? null;
   const [collapsed, setCollapsed] = useState(initialCollapsed);
   const [drawer, setDrawer] = useState(false);
   const panel = useRef<HTMLElement>(null);
@@ -51,6 +57,15 @@ export function AppShell({
     setCollapsed(next);
     document.cookie = `${SIDEBAR_COOKIE}=${next ? 'closed' : 'open'}; Path=/; Max-Age=31536000; SameSite=Lax`;
   }, []);
+
+  // Remember the workspace being looked at, for the next address without one.
+  // Written on every move, not only on a switch: another tab may have
+  // remembered a different workspace since.
+  useEffect(() => {
+    if (!inAddress || inAddress !== wsId) return;
+    setLast(wsId);
+    document.cookie = `${WORKSPACE_COOKIE}=${encodeURIComponent(wsId)}; Path=/; Max-Age=31536000; SameSite=Lax`;
+  }, [inAddress, wsId, path, params]);
 
   // Going somewhere closes the drawer.
   useEffect(() => setDrawer(false), [path, params]);

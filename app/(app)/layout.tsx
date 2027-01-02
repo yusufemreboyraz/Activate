@@ -9,6 +9,7 @@ import { prisma } from '@/lib/prisma';
 import { getSidebar } from '@/lib/sidebar';
 import { SIDEBAR_COOKIE } from '@/lib/sidebarCookie';
 import { getViewer } from '@/lib/viewer';
+import { WORKSPACE_COOKIE } from '@/lib/workspaceChoice';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,6 +31,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         account={{ name: viewer.name, email: viewer.email, image: viewer.image, isAdmin: viewer.isAdmin }}
         locale={locale}
         collapsed={jar.get(SIDEBAR_COOKIE)?.value === 'closed'}
+        remembered={jar.get(WORKSPACE_COOKIE)?.value ?? null}
         baseUrl={(process.env.APP_BASE_URL ?? '').replace(/\/+$/, '')}
       >
         <main id="main" className="page">

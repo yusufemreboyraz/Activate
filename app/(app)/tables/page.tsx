@@ -6,7 +6,7 @@ import { NewTable, TableCardMenu } from '@/components/tables/TableList';
 import { getI18n } from '@/lib/locale';
 import { listTables } from '@/lib/tablesData';
 import { dateStringInZone } from '@/lib/time';
-import { getViewer, pickWorkspace } from '@/lib/viewer';
+import { getViewer, openWorkspace } from '@/lib/viewer';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,7 +22,7 @@ export default async function TablesPage({ searchParams }: Props) {
   const params = await searchParams;
   const { locale, t, f } = await getI18n();
   const tt = t.tables;
-  const wsId = pickWorkspace(viewer, params.w);
+  const wsId = await openWorkspace(viewer, '/tables', params);
   if (!wsId) redirect('/');
   const tables = await listTables(wsId);
   const today = dateStringInZone(new Date());
